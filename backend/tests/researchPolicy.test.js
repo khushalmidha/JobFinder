@@ -55,7 +55,7 @@ test('vendor unknown/catch-all is never promoted to verified', async () => {
 });
 test('Hunter sourced invalid/catch-all results stay blocked despite provenance', async () => {
   for(const status of ['invalid','accept_all']) {
-    const [lead]=await searchHunterDomain('employer.example','not-real',1,{userId:'u',reserve:async()=>{},fetchImpl:async()=>({ok:true,json:async()=>({data:{emails:[{value:'jobs@employer.example',sources:[{uri:'https://employer.example/careers'}],verification:{status}}]}})})});
+    const [lead]=await searchHunterDomain('employer.example','not-real',1,{userId:'u',reserve:async()=>{},fetchImpl:async url=>{assert.equal(url.searchParams.get('department'),'hr');return {ok:true,json:async()=>({data:{emails:[{value:'jobs@employer.example',sources:[{uri:'https://employer.example/careers'}],verification:{status}}]}})};}});
     assert.ok(contactBlockReason(lead));
     assert.equal(lead.verificationStatus,status==='invalid'?'invalid':'catch_all');
   }

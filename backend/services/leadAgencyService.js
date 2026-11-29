@@ -22,7 +22,7 @@ async function searchHunterDomain(domain, apiKey, limit = 5, { userId, reserve =
   // Conservatively reserve one search credit per requested result across plans.
   await reserve(userId, { requests: 1, credits: limit });
   const url = new URL('https://api.hunter.io/v2/domain-search');
-  for (const [k,v] of Object.entries({ domain, api_key: apiKey, department: 'human_resources', limit })) url.searchParams.set(k,v);
+  for (const [k,v] of Object.entries({ domain, api_key: apiKey, department: 'hr', limit })) url.searchParams.set(k,v);
   const response = await fetchImpl(url, { redirect: 'error', signal: AbortSignal.timeout(10000), headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error(`Hunter request failed (${response.status}); reservation retained`);
   const data = await response.json();
