@@ -3,7 +3,7 @@ const { linkedBoards, extractPostingContacts, isEmployerPage } = require('./publ
 
 const emailRe = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 const ignored = /^(no-?reply|donotreply|postmaster|abuse|security|privacy|support|unsubscribe|billing|info)@/i;
-const hiring = /(^|[._-])(recruit(?:ing|ment|er)?|talent|careers?|jobs?|hiring|campus|staffing|hr|hrconnect|humancapital)([._-]|$)/i;
+const hiring = /(^|[._-])(recruit(?:ing|ment|er)?|talent|careers?|jobs?|hiring|campus|staffing|hr|hrconnect|humancapital|recruitmentenquiries)([._-]|$)/i;
 const maxBytes = 1500000; // Bounded modern company pages often exceed 400KB.
 function normalizeDomain(domain) {
   const text = String(domain || '').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split('/')[0].split(':')[0];
@@ -11,10 +11,15 @@ function normalizeDomain(domain) {
 }
 function extractEmails(html,url,domain) {
   const results=[];
-  const plain=String(html||'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ')
+  // Recruiting-looking inboxes can be published solely for applicant accommodations
+  // or fraud reporting. Remove address occurrences in those scoped paragraphs.
+  const publicCopy=String(html||'').replace(/<(?:p|li)\b[^>]*>[\s\S]*?<\/(?:p|li)>/gi,block=>
+    /reasonable accommodations?|alternative selection process|accessibility accommodations?|report (?:recruit(?:ment|ing) )?(?:fraud|scams?)|report (?:a )?(?:suspicious|fraudulent)/i.test(block.replace(/<[^>]*>/g,' '))
+      ? ' ' : block);
+  const plain=publicCopy.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,' ')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&')
     .replace(/&#64;|&commat;/gi,'@').replace(/&nbsp;/gi,' ');
-  const mailtos=[...String(html||'').matchAll(/mailto:([^"'?\s<>]+)/gi)].flatMap(m=> { try { return [decodeURIComponent(m[1])]; } catch { return []; } });
+  const mailtos=[...publicCopy.matchAll(/mailto:([^"'?\s<>]+)/gi)].flatMap(m=> { try { return [decodeURIComponent(m[1])]; } catch { return []; } });
   const values=[...plain.matchAll(emailRe)].map(m=>m[0]).concat(mailtos);
   for(const raw of values) {
     const email=String(raw).trim().toLowerCase().replace(/[.,;:]$/,'');

@@ -37,7 +37,7 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
       if (allowPublicUnverified) {
         if (/fraud|scam|recruitment.?agency|accessibility/i.test(row.sourceUrl || '')) continue;
         if ((!row.kind || row.kind === 'role_inbox') &&
-          !/^(?:careers?|jobs?|recruit(?:ing|ment)?|talent|hiring|hr|hrconnect|humancapital|campus)(?:[._-](?:india|in|careers?|jobs?))?@/i.test(row.email || '')) continue;
+          !/^(?:careers?|jobs?|recruit(?:ing|ment)?|talent|hiring|hr|hrconnect|humancapital|recruitmentenquiries|campus)(?:[._-](?:india|in|careers?|jobs?))?@/i.test(row.email || '')) continue;
       }
       const email=String(row.email||'').trim().toLowerCase(),host=email.split('@')[1];
       const corporate=row._repoVerified===true&&repoSource?.domains.includes(host)&&row.sourceUrl?.startsWith('https://github.com/'+repoSource.repository+'/commit/');

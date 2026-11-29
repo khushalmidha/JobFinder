@@ -82,3 +82,12 @@ test('mapped official careers page gets priority but respects domain and robots 
   await fetchCompanyEmails('acme.com', { preferredUrl: 'https://not-acme.example/careers', fetchPage: approved, maxRequests: 3 });
   assert.deepEqual(requested, ['https://acme.com/robots.txt']);
 });
+
+test('generic inboxes published solely for accommodations or fraud reporting are excluded', () => {
+  const page = '<p>Request a reasonable accommodation at <a href="mailto:careers@acme.com">careers@acme.com</a>.</p>' +
+    '<p>To report a suspicious job offer email jobs@acme.com.</p>' +
+    '<li>Contact our careers team at recruitmentenquiries@acme.com.</li>';
+  assert.deepEqual(extractEmails(page,'https://acme.com/careers','acme.com').map(row=>row.email),['recruitmentenquiries@acme.com']);
+  assert.deepEqual(extractEmails(page+'<p>Apply by sending a CV to careers@acme.com</p>',
+    'https://acme.com/careers','acme.com').map(row=>row.email),['recruitmentenquiries@acme.com','careers@acme.com']);
+});
