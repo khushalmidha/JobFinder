@@ -13,11 +13,20 @@ async function rows(req){
   return found.filter(row=>!blockedCompanies.has(companyKey(row.company)));
 }
 router.get('/leads',wrap(async(req,res)=>res.json({leads:await rows(req)})));
+router.post('/people/import',wrap(async(req,res)=>res.json(await require('../services/professionalPeopleService').importPeople({
+  userId:req.user._id,csv:req.body.csv,dryRun:req.body.dryRun??true
+}))));
+router.post('/people/apollo',wrap(async(req,res)=>res.json(await require('../services/professionalPeopleService').discoverApolloPeople({
+  userId:req.user._id,domain:req.body.domain
+}))));
 router.get('/people',wrap(async(req,res)=>{
   const owner=await require('../models/User').findById(req.user._id).select('blockedCompanies').lean();
   const {companyKey}=require('../services/companyIdentityService');
   const blocked=new Set((owner?.blockedCompanies||[]).map(companyKey));
-  const people=await require('../models/ProfessionalResearchPerson').find({userId:req.user._id}).sort({observedAt:-1}).limit(100).lean();
+  const domain=req.query.domain===undefined?null:require('../services/publicEmailDiscovery').normalizeDomain(req.query.domain);
+  if(req.query.domain!==undefined&&!domain)throw Error('Valid employer domain required');
+  const people=await require('../models/ProfessionalResearchPerson').find({userId:req.user._id,observedAt:{$gte:new Date(Date.now()-90*86400000)},...(domain?{domain}:{})})
+    .select('name title company domain kind sourceUrl sourceType observedAt').sort({observedAt:-1}).limit(100).lean();
   res.json({people:people.filter(person=>!blocked.has(companyKey(person.company)))});
 }));
 router.get('/status',wrap(async(req,res)=>{const found=await rows(req);res.json({counts:found.reduce((out,r)=>{out[r.kind]=(out[r.kind]||0)+1;return out;},{}),total:found.length,paidProvidersEnabled:false,defaultDryRun:true});}));
@@ -55,6 +64,13 @@ router.post('/google-sheet',wrap(async(req,res)=>{
   const destination = { spreadsheetId: GOOGLE_CONTACT_SHEET_ID, tab: GOOGLE_CONTACT_SHEET_TAB };
   const client = createClient({...destination,accessToken:GOOGLE_CONTACT_SHEET_TOKEN});
   res.json(await syncContacts({destination,client,leads,approvedDigest,reconcile:reconcile===true}));
+}));
+router.get('/outreach-tracker',wrap(async(req,res)=>{
+  const book=await require('../services/outreachTrackerService').buildTracker(req.user._id);
+  res.attachment('Outreach_Tracker.xlsx');
+  res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  await book.xlsx.write(res);
+  res.end();
 }));
 router.get('/export',wrap(async(req,res)=>{
   const found=(await rows(req)).filter(row=>!row.inferenceFlag),format=req.query.format||'csv';if(!['csv','xlsx'].includes(format))throw Error('Use CSV or XLSX');

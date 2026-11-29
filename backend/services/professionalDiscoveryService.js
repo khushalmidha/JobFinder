@@ -1,4 +1,5 @@
 const mongoose=require('mongoose');
+const Person=require('../models/ProfessionalResearchPerson');
 const Lead=require('../models/ProfessionalLead'),Suppression=require('../models/RecipientSuppression'),Contact=require('../models/Contact'),Company=require('../models/Company');
 const {fetchCompanyEmails,normalizeDomain,allowedDiscoveryDomain}=require('./publicEmailDiscovery');
 const {reserveResearch,policyFor,releaseUnusedRequests}=require('./researchBudgetService');
@@ -26,14 +27,21 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
     report.requestsUsed+=result.requestsUsed||0;let count=0;
     for (const person of result.people || []) {
       const company = companyContext?.company || names.get(domain) || domain;
-      const identity = JSON.stringify([domain, person.name.toLowerCase(), person.title.toLowerCase()]);
+      const identity = JSON.stringify([domain, person.name.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ')]);
       report.peopleFound++;
       if (!dryRun) await require('../models/ProfessionalResearchPerson').updateOne(
         { userId, identity }, { $set: { company, domain, name: person.name, title: person.title, kind: person.kind, sourceUrl: person.sourceUrl, observedAt: new Date() } },
         { upsert: true }
       );
     }
-    for(const row of result.emails||[]){
+    const published = (result.emails || []).filter(row => !row.inferenceFlag);
+    const manualPeople = published.length >= 2 ? await Person.find({
+      userId, domain, sourceType: 'manual', observedAt: { $gte: new Date(Date.now() - 90 * 86400000) }
+    }).limit(100).lean() : [];
+    const freshPatterns = manualPeople.length ? require('./professionalPatternService').inferCandidates({
+      people: [...(result.people || []), ...manualPeople], published, domain
+    }).map(row => ({ ...row, identitySourceUrl: row.sourceUrl, sourceUrl: row.patternEvidence[0].url })) : (result.emails || []).filter(row => row.inferenceFlag);
+    for(const row of [...published, ...freshPatterns]){
       if (allowPublicUnverified) {
         if (/fraud|scam|recruitment.?agency|accessibility/i.test(row.sourceUrl || '')) continue;
         if ((!row.kind || row.kind === 'role_inbox') &&
@@ -50,9 +58,12 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
       const existing=await Lead.exists({userId,email});if(existing)report.existingLeads++;else report.newLeads++;
       if(!dryRun){
         const provenance=[{url:lead.sourceUrl,observedAt:lead.observedAt}];
+        if(row.identitySourceUrl)provenance.push({url:row.identitySourceUrl,observedAt:lead.observedAt});
         if(ats)provenance.push({url:row.atsEvidence.employerPage,observedAt:lead.observedAt});
         if(existing && lead.sourceType==='official_public_page') {
           await Lead.updateOne({userId,email},{$set:{...lead,provenance}},{runValidators:true});
+        } else if (existing && lead.inferenceFlag) {
+          await Lead.updateOne({userId,email,inferenceFlag:true},{$set:{...lead,provenance}},{runValidators:true});
         } else {
           await Lead.updateOne({userId,email},{$setOnInsert:{...lead,provenance}},{upsert:true,runValidators:true});
         }

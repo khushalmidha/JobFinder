@@ -35,6 +35,17 @@ export default function Companies() {
   const [page,setPage] = useState(0);
   const [error,setError] = useState('');
   const [scan,setScan] = useState({});
+  const [targets,setTargets] = useState(null);
+  const [updatingTargets,setUpdatingTargets] = useState(false);
+  async function queueTargets(dryRun) {
+    setUpdatingTargets(true);
+    try {
+      const { data: result } = await api.post('/career-watch/enqueue', { includeOutreach: true, dryRun });
+      setTargets(result);
+      if (!dryRun) await refresh();
+    } catch { setError('Could not prepare the outreach company list.'); }
+    finally { setUpdatingTargets(false); }
+  }
 
   async function refresh() {
     try {
@@ -90,8 +101,15 @@ export default function Companies() {
         <h1 className="flex items-center gap-3 text-2xl font-bold text-zinc-100"><Building2 className="h-6 w-6 text-yellow-400" /> Companies</h1>
         {monitor && <p className="mt-2 text-sm text-zinc-400">Job monitoring {monitor.jobsEnabled ? `on · every ${monitor.intervalHours} hours` : 'off'} · Contact discovery {monitor.contactsEnabled ? 'on' : 'off'}. Times in IST.</p>}
       </div>
-      <button type="button" onClick={refresh} className={control}>Refresh</button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => queueTargets(true)} disabled={updatingTargets} className={control}>Preview outreach targets</button>
+        <button type="button" onClick={refresh} className={control}>Refresh</button>
+      </div>
     </header>
+    {targets && <div className="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-800 p-3 text-sm" role="status">
+      <span>{targets.dryRun ? 'Queue preview' : 'Queue updated'} · {targets.queued} new · {targets.updated} updated · {targets.needsPortalMapping} portal mappings pending</span>
+      {targets.dryRun && <button type="button" onClick={() => queueTargets(false)} disabled={updatingTargets} className={control}>Apply queue changes</button>}
+    </div>}
     {data && <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {[[total,'Companies'],[mapped,'Companies with a portal'],[total-mapped,'Without a mapped portal'],[monitor.requestBudget.remaining,'Public requests left']].map(([count,label]) =>
         <div key={label} className="rounded-lg border border-zinc-800 bg-zinc-900 p-3"><dt className="text-xs text-zinc-400">{label}</dt><dd className="text-xl font-semibold text-zinc-100">{count}</dd></div>)}

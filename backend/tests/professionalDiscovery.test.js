@@ -64,3 +64,47 @@ test('company blocks suppress new professional discovery and existing lead expor
  const headers={Authorization:'Bearer '+jwt.sign({_id:String(owner._id)},process.env.JWT_SECRET)};
  const response=await(await fetch(base+'/discovery/leads',{headers})).json();assert.equal(response.leads.length,0);
 });
+
+test('manual people preview is side-effect-free and saved identities join a later employer scan', async () => {
+  const Task = require('../models/CareerWatchTask'), Person = require('../models/ProfessionalResearchPerson');
+  await Task.create({ userId: owner._id, company: 'Fixture Employer', employerDomain: 'employer.example',
+    domain: 'employer.example', careersUrl: 'https://employer.example/careers', region: 'India' });
+  const csv = 'name,title,company,source_url\nPriya Singh,University Recruiter,Fixture Employer,https://www.linkedin.com/in/priya-fixture/?trk=private';
+  const headers = { Authorization: 'Bearer ' + jwt.sign({ _id: String(owner._id) }, process.env.JWT_SECRET), 'Content-Type': 'application/json' };
+  const importCsv = async dryRun => (await fetch(base + '/discovery/people/import', { method: 'POST', headers, body: JSON.stringify({ csv, dryRun }) })).json();
+  assert.equal((await importCsv(true)).accepted[0].sourceUrl, 'https://www.linkedin.com/in/priya-fixture/');
+  assert.equal(await Person.countDocuments({ userId: owner._id }), 0);
+  await importCsv(false);
+  await importCsv(false);
+  assert.equal(await Person.countDocuments({ userId: owner._id }), 1);
+  const sourceUrl = 'https://employer.example/careers';
+  const discover = async () => ({ requestsUsed: 2, emails: [
+    { email: 'anika.rao@employer.example', name: 'Anika Rao', kind: 'recruiter', sourceUrl },
+    { email: 'jose.kumar@employer.example', name: 'Jose Kumar', kind: 'recruiter', sourceUrl }
+  ] });
+  await runDiscovery({ userId: owner._id, domains: ['employer.example'], dryRun: false, maxRequests: 5, discover });
+  const candidate = await Lead.findOne({ userId: owner._id, email: 'priya.singh@employer.example' }).lean();
+  assert.equal(candidate.inferenceFlag, true);
+  assert.ok(candidate.provenance.some(item => item.url.includes('linkedin.com/in/priya-fixture')));
+  assert.equal(await Contact.countDocuments({ userId: owner._id }), 0);
+});
+
+test('tracker download uses the supplied headers and filters addresses with conflicting duplicates', async () => {
+  const email = 'duplicate@employer.example';
+  await Contact.create([
+    { userId: owner._id, company: 'Fixture Employer', email, status: 'sent' },
+    { userId: owner._id, company: 'Fixture Employer', email: email.toUpperCase(), deliverabilityStatus: 'invalid' },
+    { userId: other._id, company: 'Private Employer', email: 'private@other.example' }
+  ]);
+  const response = await fetch(base + '/discovery/outreach-tracker', { headers: { Authorization: 'Bearer ' + jwt.sign({ _id: String(owner._id) }, process.env.JWT_SECRET) } });
+  assert.equal(response.status, 200);
+  const book = new (require('exceljs').Workbook)();
+  await book.xlsx.load(Buffer.from(await response.arrayBuffer()));
+  const sheet = book.getWorksheet('Outreach_Tracker');
+  assert.equal(sheet.getCell('H1').value, 'Email');
+  assert.equal(sheet.getCell('Q1').value, 'Opt-out / suppress');
+  assert.equal(sheet.actualRowCount, 2);
+  assert.equal(sheet.getCell('H2').value, '');
+  assert.equal(sheet.getCell('Q2').value, 'Yes');
+  assert.ok(book.getWorksheet('Pipeline'));
+});

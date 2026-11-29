@@ -1,0 +1,202 @@
+company,category,location_india,role_track,priority,base_filter,base_basis,domain_guess,domain_confidence,careers_site_as_listed
+Amazon,FAANG / Big Tech,"Bengaluru, Hyderabad, Chennai",SDE + AI/ML,1,Yes - base low 12+,Sourced,amazon.com,override,amazon.jobs
+Apple,FAANG / Big Tech,"Bengaluru, Hyderabad",SDE + AI/ML,1,Yes - base low 12+,Sourced,apple.com,override,jobs.apple.com
+Arcesium,Quant / Trading,"Hyderabad, Bengaluru",SDE,1,Yes - base low 12+,Estimated,arcesium.com,heuristic,arcesium.com/careers
+Arista Networks,Semiconductor / Embedded,Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Estimated,aristanetworks.com,heuristic,aristanetworks.com (open Careers)
+Arm,Semiconductor / Embedded,Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Estimated,arm.com,heuristic,arm.com (open Careers)
+Atlassian,Big Tech,Bengaluru,SDE,1,Yes - base low 12+,Sourced,atlassian.com,heuristic,atlassian.com/company/careers
+CRED,Unicorn / Startup,Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Sourced,cred.club,heuristic,cred.club (Careers)
+Cohesity,Big Tech,Bengaluru,SDE,1,Yes - base low 12+,Estimated,cohesity.com,heuristic,cohesity.com/company/careers
+Confluent,SaaS / Product (global),Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Estimated,confluent.com,heuristic,confluent.com (open Careers)
+D. E. Shaw,Quant / Trading,"Hyderabad, Bengaluru",SDE,1,Yes - base low 12+,Estimated,deshawindia.com,heuristic,deshawindia.com/careers
+Databricks,Big Tech (high-growth),Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Estimated,databricks.com,heuristic,databricks.com/company/careers
+Dream11,Unicorn / Startup,Mumbai,SDE + AI/ML,1,Yes - base low 12+,Sourced,dreamsports.group,heuristic,dreamsports.group/careers
+Elastic,SaaS / Product (global),Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Estimated,elastic.com,heuristic,elastic.com (open Careers)
+Flipkart,Unicorn / Startup,Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Sourced,flipkart.com,override,flipkartcareers.com
+Goldman Sachs,GCC / Finance,"Bengaluru, Hyderabad",SDE + AI/ML,1,Yes - base low 12+,Sourced,goldmansachs.com,heuristic,goldmansachs.com/careers
+Google,FAANG / Big Tech,"Bengaluru, Hyderabad",SDE + AI/ML,1,Yes - base low 12+,Sourced,google.com,override,careers.google.com
+Graviton Research Capital,Quant / Trading,"Gurugram, Hyderabad",SDE,1,Yes - base low 12+,Estimated,gravitontrading.com,heuristic,gravitontrading.com/careers
+Intuit,Big Tech,Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Estimated,intuit.com,heuristic,intuit.com/careers
+LinkedIn,Big Tech,Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Estimated,linkedin.com,heuristic,careers.linkedin.com
+Meesho,Unicorn / Startup,Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Sourced,meesho.io,heuristic,meesho.io/jobs
+Meta,FAANG / Big Tech,Bengaluru / Hyderabad (limited),SDE + AI/ML,1,Yes - base low 12+,Sourced,meta.com,override,metacareers.com
+Microsoft,FAANG / Big Tech,"Hyderabad, Bengaluru, Noida",SDE + AI/ML,1,Yes - base low 12+,Sourced,microsoft.com,override,careers.microsoft.com
+MongoDB,SaaS / Product (global),"Gurugram, Bengaluru",SDE + AI/ML,1,Yes - base low 12+,Estimated,mongodb.com,heuristic,mongodb.com (open Careers)
+Moveworks,AI-first Startup,Bengaluru,AI/ML + SDE,1,Yes - base low 12+,Estimated,moveworks.com,heuristic,moveworks.com (open Careers)
+Netflix,FAANG / Big Tech,India (very limited),SDE,1,Yes - base low 12+,Estimated,netflix.com,override,jobs.netflix.com
+PhonePe,Unicorn / Startup,Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Sourced,phonepe.com,heuristic,phonepe.com/careers
+Postman,Unicorn / Startup,Bengaluru,SDE,1,Yes - base low 12+,Estimated,postman.com,heuristic,postman.com/company/careers
+Pure Storage,Big Tech,Bengaluru,SDE,1,Yes - base low 12+,Estimated,purestorage.com,heuristic,purestorage.com/company/careers
+Quadeye,Quant / Trading,Gurugram,SDE,1,Yes - base low 12+,Estimated,quadeye.com,heuristic,quadeye.com/careers
+Razorpay,Unicorn / Startup,Bengaluru,SDE + AI/ML,1,Yes - base low 12+,Sourced,razorpay.com,heuristic,razorpay.com/jobs
+Rippling,Big Tech (high-growth),Bengaluru,SDE,1,Yes - base low 12+,Estimated,rippling.com,heuristic,rippling.com/careers
+Rubrik,Big Tech (high-growth),"Bengaluru, Pune",SDE,1,Yes - base low 12+,Estimated,rubrik.com,heuristic,rubrik.com/company/careers
+Snowflake,SaaS / Product (global),"Pune, Bengaluru",SDE + AI/ML,1,Yes - base low 12+,Estimated,snowflake.com,heuristic,snowflake.com (open Careers)
+Sprinklr,Startup (listed SaaS),"Gurugram, Bengaluru",SDE + AI/ML,1,Yes - base low 12+,Sourced,sprinklr.com,heuristic,sprinklr.com/careers
+Stripe,Big Tech (high-growth),Bengaluru,SDE,1,Yes - base low 12+,Estimated,stripe.com,heuristic,stripe.com/jobs
+Tower Research Capital,Quant / Trading,"Gurugram, Mumbai",SDE,1,Yes - base low 12+,Sourced,tower-research.com,heuristic,tower-research.com/open-positions
+Uber,Big Tech,"Bengaluru, Hyderabad",SDE,1,Yes - base low 12+,Sourced,uber.com,heuristic,uber.com/careers
+Zerodha,Startup (profitable),Bengaluru,SDE,1,Yes - base low 12+,Sourced,zerodha.com,heuristic,zerodha.com/careers
+AI4Bharat (IIT Madras),AI Research Lab,Chennai,AI/ML,2,Likely - upper band 12+,Estimated,ai4bharat.org,heuristic,ai4bharat.org
+AMD,Big Tech,"Bengaluru, Hyderabad",SDE + AI/ML,2,Likely - upper band 12+,Estimated,amd.com,override,careers.amd.com
+Acko,Fintech / Gaming Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,acko.com,heuristic,acko.com/careers
+Adobe,Big Tech,"Noida, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,adobe.com,heuristic,adobe.com/careers
+Aha!,SaaS / Product (Indian),Hyderabad (remote),SDE,2,Likely - upper band 12+,Estimated,aha.io,heuristic,aha.io/careers
+Amagi,SaaS / Product (Indian),Bengaluru,SDE,2,Likely - upper band 12+,Estimated,amagi.com,heuristic,amagi.com/careers
+American Express,GCC / Fintech,"Gurugram, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,aexp.com,heuristic,aexp.com/careers
+Analog Devices,Semiconductor / Embedded,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,analogdevices.com,heuristic,analogdevices.com (open Careers)
+Applied Materials,Semiconductor / Embedded,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,appliedmaterials.com,heuristic,appliedmaterials.com (open Careers)
+Ather Energy,Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,atherenergy.com,heuristic,atherenergy.com/careers
+Atlan,SaaS / Product (Indian),"Bengaluru, Mumbai",SDE + AI/ML,2,Likely - upper band 12+,Estimated,atlan.com,heuristic,atlan.com (open Careers)
+Autodesk,Big Tech,"Bengaluru, Pune",SDE + AI/ML,2,Likely - upper band 12+,Estimated,autodesk.com,heuristic,autodesk.com/careers
+BharatPe,Fintech / Gaming Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,bharatpe.com,heuristic,bharatpe.com (open Careers)
+BigBasket,Consumer / Mobility Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,bigbasket.com,heuristic,bigbasket.com (open Careers)
+BlackBuck,Consumer / Mobility Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,blackbuck.com,heuristic,blackbuck.com (open Careers)
+BlackRock,GCC / Bank Tech,"Gurugram, Mumbai",SDE + AI/ML,2,Likely - upper band 12+,Estimated,blackrock.com,heuristic,blackrock.com (open Careers)
+Broadcom (VMware),Big Tech,"Bengaluru, Pune",SDE,2,Likely - upper band 12+,Estimated,broadcom.com,heuristic,broadcom.com/company/careers
+BrowserStack,Unicorn / Startup,Mumbai,SDE,2,Likely - upper band 12+,Estimated,browserstack.com,heuristic,browserstack.com/careers
+Cadence,Semiconductor / Embedded,"Noida, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,cadence.com,heuristic,cadence.com (open Careers)
+Capital One,GCC / Bank Tech,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,capitalone.com,heuristic,capitalone.com (open Careers)
+CarDekho,Consumer / Mobility Startup,"Gurugram, Jaipur",SDE + AI/ML,2,Likely - upper band 12+,Estimated,cardekho.com,heuristic,cardekho.com (open Careers)
+Cars24,Unicorn / Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,cars24.com,heuristic,cars24.com/careers
+Cashfree Payments,Startup,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,cashfree.com,heuristic,cashfree.com/careers
+Chargebee,Unicorn / Startup,Chennai,SDE,2,Likely - upper band 12+,Estimated,chargebee.com,heuristic,chargebee.com/careers
+Cisco,Big Tech,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,cisco.com,override,jobs.cisco.com
+Cleartrip,Consumer / Mobility Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,cleartrip.com,heuristic,cleartrip.com (open Careers)
+CleverTap,Startup,Mumbai,SDE + AI/ML,2,Likely - upper band 12+,Estimated,clevertap.com,heuristic,clevertap.com/careers
+CoRover,AI-first Startup,Bengaluru,AI/ML + SDE,2,Likely - upper band 12+,Estimated,corover.ai,heuristic,corover.ai (Careers)
+Commvault,SaaS / Product (global),"Pune, Hyderabad",SDE + AI/ML,2,Likely - upper band 12+,Estimated,commvault.com,heuristic,commvault.com (open Careers)
+Coupa,GCC / Bank Tech,Pune,SDE + AI/ML,2,Likely - upper band 12+,Estimated,coupa.com,heuristic,coupa.com (open Careers)
+Cresta,AI-first Startup,Bengaluru,AI/ML + SDE,2,Likely - upper band 12+,Estimated,cresta.com,heuristic,cresta.com (open Careers)
+CrowdStrike,SaaS / Product (global),Pune,SDE + AI/ML,2,Likely - upper band 12+,Estimated,crowdstrike.com,heuristic,crowdstrike.com (open Careers)
+Dailyhunt (VerSe),Consumer / Mobility Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,dailyhunt(verse).com,heuristic,dailyhunt(verse).com (open Careers)
+Darwinbox,SaaS / Product (Indian),Hyderabad,SDE + AI/ML,2,Likely - upper band 12+,Estimated,darwinbox.com,heuristic,darwinbox.com/careers
+Delhivery,Consumer / Mobility Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,delhivery.com,heuristic,delhivery.com (open Careers)
+Deutsche Bank,GCC / Bank Tech,"Pune, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,deutschebank.com,heuristic,deutschebank.com (open Careers)
+Digit Insurance,Fintech / Gaming Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,digitinsurance.com,heuristic,digitinsurance.com (open Careers)
+Directi / Media.net,Startup,"Mumbai, Bengaluru",SDE,2,Likely - upper band 12+,Estimated,directi.com,heuristic,directi.com/careers
+Druva,SaaS / Product (global),Pune,SDE + AI/ML,2,Likely - upper band 12+,Estimated,druva.com,heuristic,druva.com (open Careers)
+Eightfold AI,SaaS / Product (global),Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,eightfoldai.com,heuristic,eightfoldai.com (open Careers)
+Expedia Group,GCC / MNC,"Gurugram, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,expediagroup.com,override,careers.expediagroup.com
+F5,Semiconductor / Embedded,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,f5.com,heuristic,f5.com (open Careers)
+Fi Money,Fintech / Gaming Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,fimoney.com,heuristic,fimoney.com (open Careers)
+Fidelity Investments,GCC / Bank Tech,"Bengaluru, Gurugram",SDE + AI/ML,2,Likely - upper band 12+,Estimated,fidelityinvestments.com,heuristic,fidelityinvestments.com (open Careers)
+Freshworks,Listed SaaS,"Chennai, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,freshworks.com,override,careers.freshworks.com
+Games24x7,Fintech / Gaming Startup,Mumbai,SDE + AI/ML,2,Likely - upper band 12+,Estimated,games24x7.com,heuristic,games24x7.com (open Careers)
+Glance AI,AI-first Startup,Bengaluru,AI/ML + SDE,2,Likely - upper band 12+,Estimated,glance.com,heuristic,glance.com (Careers)
+Gnani.ai,AI-first Startup,Bengaluru,AI/ML + SDE,2,Likely - upper band 12+,Estimated,gnani.ai,heuristic,gnani.ai/careers
+Groww,Unicorn / Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Sourced,groww.in,heuristic,groww.in/careers
+Gupshup,Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,gupshup.io,heuristic,gupshup.io/careers
+HP Inc,GCC / Bank Tech,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,hpinc.com,heuristic,hpinc.com (open Careers)
+HPE Juniper,Semiconductor / Embedded,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,hpejuniper.com,heuristic,hpejuniper.com (open Careers)
+Haptik,AI-first Startup,Mumbai,AI/ML + SDE,2,Likely - upper band 12+,Estimated,haptik.ai,heuristic,haptik.ai/careers
+Hasura,Startup,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,hasura.io,heuristic,hasura.io/careers
+Hevo Data,SaaS / Product (Indian),Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,hevodata.com,heuristic,hevodata.com (open Careers)
+HighRadius,SaaS / Product (Indian),Hyderabad,SDE + AI/ML,2,Likely - upper band 12+,Estimated,highradius.com,heuristic,highradius.com/careers
+Highspot,SaaS / Product (global),Hyderabad,SDE + AI/ML,2,Likely - upper band 12+,Estimated,highspot.com,heuristic,highspot.com (open Careers)
+Home Depot,GCC / Bank Tech,Hyderabad,SDE + AI/ML,2,Likely - upper band 12+,Estimated,homedepot.com,heuristic,homedepot.com (open Careers)
+INDmoney,Fintech / Gaming Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,indmoney.com,heuristic,indmoney.com (open Careers)
+Icertis,SaaS / Product (Indian),"Pune, Hyderabad",SDE + AI/ML,2,Likely - upper band 12+,Estimated,icertis.com,heuristic,icertis.com/company/careers
+InMobi,Unicorn / Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,inmobi.com,heuristic,inmobi.com/careers
+Informatica,SaaS / Product (global),"Bengaluru, Hyderabad",SDE + AI/ML,2,Likely - upper band 12+,Estimated,informatica.com,heuristic,informatica.com (open Careers)
+Innovaccer,Startup,"Noida, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,innovaccer.com,heuristic,innovaccer.com/careers
+Intel,Big Tech,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,intel.com,heuristic,intel.com/jobs
+Ixigo,Consumer / Mobility Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,ixigo.com,heuristic,ixigo.com (open Careers)
+JPMorgan Chase,GCC / Finance,"Mumbai, Bengaluru, Hyderabad",SDE + AI/ML,2,Likely - upper band 12+,Sourced,jpmorgan.com,override,careers.jpmorgan.com
+Jar,Fintech / Gaming Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,jar.com,heuristic,jar.com (open Careers)
+Jio Platforms,Consumer / Mobility Startup,"Navi Mumbai, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,jioplatforms.com,heuristic,jioplatforms.com (open Careers)
+Jupiter,Fintech / Gaming Startup,Mumbai,SDE + AI/ML,2,Likely - upper band 12+,Estimated,jupiter.com,heuristic,jupiter.com (open Careers)
+Juspay,Startup,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,juspay.in,heuristic,juspay.in/careers
+Khatabook,Fintech / Gaming Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,khatabook.com,heuristic,khatabook.com/careers
+Kore.ai,AI-first Startup,Hyderabad,AI/ML + SDE,2,Likely - upper band 12+,Estimated,koreai.com,heuristic,koreai.com (open Careers)
+Krutrim (Ola),AI-first Startup,Bengaluru,AI/ML + SDE,2,Likely - upper band 12+,Estimated,olakrutrim.com,heuristic,olakrutrim.com (Careers)
+Lam Research,Semiconductor / Embedded,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,lamresearch.com,heuristic,lamresearch.com (open Careers)
+Leena AI,AI-first Startup,Gurugram,AI/ML + SDE,2,Likely - upper band 12+,Estimated,leena.ai,heuristic,leena.ai/careers
+Lenskart,Unicorn / Startup,"Gurugram, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,lenskart.com,heuristic,lenskart.com/careers
+Licious,Consumer / Mobility Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,licious.com,heuristic,licious.com (open Careers)
+Locus,SaaS / Product (Indian),Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,locus.sh,heuristic,locus.sh/careers
+Lowe's India,GCC / Bank Tech,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,lowe'sindia.com,heuristic,lowe'sindia.com (open Careers)
+MPL (Mobile Premier League),Fintech / Gaming Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,mpl(mobilepremierleague).com,heuristic,mpl(mobilepremierleague).com (open Careers)
+Mad Street Den (Vue.ai),AI-first Startup,Chennai,AI/ML + SDE,2,Likely - upper band 12+,Estimated,madstreetden(vueai).com,heuristic,madstreetden(vueai).com (open Careers)
+MakeMyTrip,Listed Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,makemytrip.com,heuristic,makemytrip.com/careers
+Marvell,Semiconductor / Embedded,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,marvell.com,heuristic,marvell.com (open Careers)
+Mastercard,GCC / Fintech,"Pune, Gurugram",SDE + AI/ML,2,Likely - upper band 12+,Estimated,mastercard.com,override,careers.mastercard.com
+Mercari India,GCC / Bank Tech,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,mercari.com,heuristic,careers.mercari.com
+Micron,Semiconductor / Embedded,Hyderabad,SDE + AI/ML,2,Likely - upper band 12+,Estimated,micron.com,heuristic,micron.com (open Careers)
+Mindtickle,Startup,Pune,SDE + AI/ML,2,Likely - upper band 12+,Estimated,mindtickle.com,heuristic,mindtickle.com/careers
+MoEngage,Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,moengage.com,heuristic,moengage.com/careers
+Morgan Stanley,GCC / Finance,"Mumbai, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Sourced,morganstanley.com,heuristic,morganstanley.com/careers
+Myntra,Startup (Flipkart group),Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,myntra.com,override,careers.myntra.com
+NVIDIA,Big Tech,"Bengaluru, Pune, Hyderabad",SDE + AI/ML,2,Likely - upper band 12+,Estimated,nvidia.com,heuristic,nvidia.com/en-us/about-nvidia/careers
+NXP,Semiconductor / Embedded,"Bengaluru, Noida",SDE + AI/ML,2,Likely - upper band 12+,Estimated,nxp.com,heuristic,nxp.com (open Careers)
+Navi,Unicorn / Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,navi.com,heuristic,navi.com/careers
+NetApp,Big Tech,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,netapp.com,heuristic,netapp.com/company/careers
+Netskope,SaaS / Product (global),Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,netskope.com,heuristic,netskope.com (open Careers)
+NextBillion.ai,Deep Tech / Space,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,nextbillion.ai,heuristic,nextbillion.ai/careers
+NoBroker,Consumer / Mobility Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,nobroker.com,heuristic,nobroker.com (open Careers)
+Nomura,GCC / Bank Tech,Mumbai,SDE + AI/ML,2,Likely - upper band 12+,Estimated,nomura.com,heuristic,nomura.com (open Careers)
+Nutanix,Big Tech,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,nutanix.com,heuristic,nutanix.com/company/careers
+Nykaa,Listed Startup,Mumbai,SDE + AI/ML,2,Likely - upper band 12+,Estimated,nykaa.com,heuristic,nykaa.com/careers
+OYO,Consumer / Mobility Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,oyo.com,heuristic,oyo.com (open Careers)
+Observe.AI,AI-first Startup,Bengaluru,AI/ML + SDE,2,Likely - upper band 12+,Estimated,observe.ai,heuristic,observe.ai/careers
+Okta,SaaS / Product (global),Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,okta.com,heuristic,okta.com (open Careers)
+Ola Consumer,Consumer / Mobility Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,olaconsumer.com,heuristic,olaconsumer.com (open Careers)
+Ola Electric,Consumer / Mobility Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,olaelectric.com,heuristic,olaelectric.com (open Careers)
+OneCard (FPL Technologies),Fintech / Gaming Startup,Pune,SDE + AI/ML,2,Likely - upper band 12+,Estimated,onecard(fpltechnologies).com,heuristic,onecard(fpltechnologies).com (open Careers)
+Open (open.money),Fintech / Gaming Startup,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,open.money,heuristic,open.money/careers
+Oracle,Big Tech,"Bengaluru, Hyderabad",SDE,2,Likely - upper band 12+,Estimated,oracle.com,heuristic,oracle.com/careers
+Palo Alto Networks,Big Tech,"Bengaluru, Pune",SDE + AI/ML,2,Likely - upper band 12+,Estimated,paloaltonetworks.com,heuristic,paloaltonetworks.com/company/careers
+PayPal,GCC / Fintech,"Bengaluru, Chennai",SDE + AI/ML,2,Likely - upper band 12+,Estimated,paypal.com,heuristic,paypal.com/careers
+PayU,Fintech / Gaming Startup,"Gurugram, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,payu.com,heuristic,payu.com (open Careers)
+Paytm,Listed Startup,Noida,SDE + AI/ML,2,Likely - upper band 12+,Estimated,paytm.com,heuristic,paytm.com/careers
+Pine Labs,Listed Startup,"Noida, Bengaluru",SDE,2,Likely - upper band 12+,Estimated,pinelabs.com,heuristic,pinelabs.com/careers
+Pixxel,Deep Tech / Space,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,pixxel.com,heuristic,pixxel.com (open Careers)
+PolicyBazaar,Fintech / Gaming Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,policybazaar.com,heuristic,policybazaar.com (open Careers)
+Porter,Consumer / Mobility Startup,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,porter.in,heuristic,porter.in/careers
+Qualcomm,Big Tech,"Bengaluru, Hyderabad",SDE + AI/ML,2,Likely - upper band 12+,Estimated,qualcomm.com,heuristic,qualcomm.com/company/careers
+Qure.ai,AI-first Startup,Mumbai,AI/ML + SDE,2,Likely - upper band 12+,Estimated,qure.ai,heuristic,qure.ai/careers
+Rakuten India,GCC / Bank Tech,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,rakutenindia.com,heuristic,rakutenindia.com (open Careers)
+Rapido,Unicorn / Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,rapido.bike,heuristic,rapido.bike/careers
+SAP Labs India,Big Tech,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,sap.com,override,jobs.sap.com
+Salesforce,Big Tech,"Hyderabad, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,salesforce.com,heuristic,salesforce.com/careers
+Samsung R&D India,Big Tech,"Bengaluru, Noida",SDE + AI/ML,2,Likely - upper band 12+,Estimated,samsung.com,heuristic,samsung.com/in (R&D careers)
+Sandisk / Western Digital,Semiconductor / Embedded,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,sandisk,heuristic,sandisk/westerndigital.com (open Careers)
+Sarvam AI,AI-first Startup,Bengaluru,AI/ML + SDE,2,Likely - upper band 12+,Estimated,sarvam.ai,heuristic,sarvam.ai (Careers)
+Securonix,SaaS / Product (Indian),"Pune, Hyderabad",SDE + AI/ML,2,Likely - upper band 12+,Estimated,securonix.com,heuristic,securonix.com/careers
+SentinelOne,SaaS / Product (global),Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,sentinelone.com,heuristic,sentinelone.com (open Careers)
+ServiceNow,Big Tech,"Hyderabad, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,servicenow.com,heuristic,servicenow.com/careers
+ShareChat / Moj,Unicorn / Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Sourced,sharechat.com,heuristic,sharechat.com/careers
+Siemens EDA,Semiconductor / Embedded,Noida,SDE + AI/ML,2,Likely - upper band 12+,Estimated,siemenseda.com,heuristic,siemenseda.com (open Careers)
+Skit.ai,AI-first Startup,Bengaluru,AI/ML + SDE,2,Likely - upper band 12+,Estimated,skit.ai,heuristic,skit.ai/careers
+Slice,Fintech / Gaming Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,sliceit.com,heuristic,sliceit.com/careers
+Spinny,Consumer / Mobility Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,spinny.com,heuristic,spinny.com (open Careers)
+Swiggy,Listed Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,swiggy.in,override,careers.swiggy.com
+Synopsys,Semiconductor / Embedded,"Bengaluru, Noida",SDE + AI/ML,2,Likely - upper band 12+,Estimated,synopsys.com,heuristic,synopsys.com (open Careers)
+Target India,GCC / MNC,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,corporate.target.com,heuristic,corporate.target.com/careers
+Tekion,Startup,"Bengaluru, Chennai",SDE + AI/ML,2,Likely - upper band 12+,Estimated,tekion.com,heuristic,tekion.com/careers
+Texas Instruments,Big Tech,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,ti.com,heuristic,ti.com/careers
+ThoughtSpot,SaaS / Product (global),Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,thoughtspot.com,heuristic,thoughtspot.com (open Careers)
+Turing,SaaS / Product (Indian),Bengaluru (remote),SDE + AI/ML,2,Likely - upper band 12+,Estimated,turing.com,heuristic,turing.com/careers
+Twilio,SaaS / Product (global),Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,twilio.com,heuristic,twilio.com (open Careers)
+UBS,GCC / Bank Tech,"Pune, Mumbai",SDE + AI/ML,2,Likely - upper band 12+,Estimated,ubs.com,heuristic,ubs.com (open Careers)
+Udaan,Consumer / Mobility Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,udaan.com,heuristic,udaan.com/careers
+Uniphore,AI-first Startup,"Bengaluru, Chennai",AI/ML + SDE,2,Likely - upper band 12+,Estimated,uniphore.com,heuristic,uniphore.com/careers
+Upstox,Fintech / Gaming Startup,Mumbai,SDE + AI/ML,2,Likely - upper band 12+,Estimated,upstox.com,heuristic,upstox.com (open Careers)
+Urban Company,Unicorn / Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,urbancompany.com,heuristic,urbancompany.com/careers
+Visa,GCC / Fintech,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,corporate.visa.com,heuristic,corporate.visa.com/en/jobs
+Walmart Global Tech,GCC / MNC,"Bengaluru, Chennai",SDE + AI/ML,2,Likely - upper band 12+,Estimated,walmart.com,override,careers.walmart.com
+Wayfair India,GCC / Bank Tech,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,wayfairindia.com,heuristic,wayfairindia.com (open Careers)
+Wells Fargo,GCC / Bank Tech,"Hyderabad, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,wellsfargo.com,heuristic,wellsfargo.com (open Careers)
+Whatfix,Startup,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,whatfix.com,heuristic,whatfix.com/careers
+WinZO,Fintech / Gaming Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,winzo.com,heuristic,winzo.com (open Careers)
+Workday,Big Tech,"Pune, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,workday.com,heuristic,workday.com/en-us/company/careers
+Yellow.ai,AI-first Startup,Bengaluru,AI/ML + SDE,2,Likely - upper band 12+,Estimated,yellow.ai,heuristic,yellow.ai/careers
+Zendesk India,SaaS / Product (global),Pune,SDE + AI/ML,2,Likely - upper band 12+,Estimated,zendeskindia.com,heuristic,zendeskindia.com (open Careers)
+Zenoti,SaaS / Product (Indian),Hyderabad,SDE,2,Likely - upper band 12+,Estimated,zenoti.com,heuristic,zenoti.com/careers
+Zepto,Unicorn / Startup,"Mumbai, Bengaluru",SDE + AI/ML,2,Likely - upper band 12+,Estimated,zeptonow.com,heuristic,zeptonow.com/careers
+Zeta,Startup,"Bengaluru, Mumbai",SDE,2,Likely - upper band 12+,Estimated,zeta.tech,heuristic,zeta.tech/careers
+Zomato / Eternal,Listed Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Sourced,zomato.com,heuristic,zomato.com/careers
+Zoom,SaaS / Product (global),Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,zoom.com,heuristic,zoom.com (open Careers)
+Zscaler,Big Tech,Bengaluru,SDE,2,Likely - upper band 12+,Estimated,zscaler.com,heuristic,zscaler.com/careers
+Zupee,Fintech / Gaming Startup,Gurugram,SDE + AI/ML,2,Likely - upper band 12+,Estimated,zupee.com,heuristic,zupee.com (open Careers)
+smallcase,Fintech / Gaming Startup,Bengaluru,SDE + AI/ML,2,Likely - upper band 12+,Estimated,smallcase.com,heuristic,smallcase.com (open Careers)

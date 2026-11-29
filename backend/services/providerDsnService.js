@@ -6,6 +6,8 @@ const {parseDeliveryStatus}=require('./deliveryStatusParser');
 const {createMailbox}=require('./secureMailboxService');
 const User=require('../models/User'),MailLog=require('../models/MailLog'),Ledger=require('../models/DeliveryLedger');
 const delivery=require('./signedDeliveryEventService');
+const Contact=require('../models/Contact');
+const {escape}=require('./outreachCrmService');
 const normalize=value=>String(value||'').trim().toLowerCase();
 const cache=new Map();
 async function resolveKey(name,type){
@@ -44,14 +46,26 @@ async function inspectProviderDsn(raw,{verify=dkimVerify,resolver=resolveKey}={}
   }
   return {trusted:true,reason:'Cryptographically verified Google DSN',signingDomain:'googlemail.com',reportedAt:mail.date.toISOString(),signatureId:signature.id,rawSha256:crypto.createHash('sha256').update(raw).digest('hex'),evidence};
 }
-async function applyProviderDsn(userId,raw,{apply=true,inspect=inspectProviderDsn}={}){
+async function applyProviderDsn(userId,raw,{apply=true,inspect=inspectProviderDsn,accountEmails}={}){
   const parsed=await inspect(raw);const report={trusted:parsed.trusted,confirmed:[],inconclusive:0,unmatched:0,duplicates:0};
   if(!parsed.trusted){report.inconclusive=1;return report;}
   for(const row of parsed.evidence){
-    if(row.action!=='failed'||!['5.1.1','5.1.3'].includes(row.enhancedStatus)){report.inconclusive++;continue;}
-    const [logs,ledger]=await Promise.all([MailLog.find({userId,providerMessageId:row.messageId,recipientEmail:row.recipientEmail}).limit(2).lean(),Ledger.find({userId,providerMessageId:row.messageId,recipientEmail:row.recipientEmail}).limit(2).lean()]);
+    const permanent=row.action==='failed'&&['5.1.1','5.1.3'].includes(row.enhancedStatus);
+    if (!permanent && !accountEmails) { report.inconclusive++; continue; }
+    const filter={userId,providerMessageId:row.messageId,
+      recipientEmail:{$regex:'^'+escape(row.recipientEmail)+'$',$options:'i'},
+      ...(accountEmails?{senderEmail:{$in:accountEmails},status:{$in:['sent','delivered','bounced']},sentAt:{$lte:new Date(+new Date(parsed.reportedAt)+60000)}}:{})};
+    const [logs,ledger]=await Promise.all([MailLog.find(filter).limit(2).lean(),Ledger.find(filter).limit(2).lean()]);
     const unique=new Set([...logs.map(l=>String(l._id)),...ledger.map(l=>l.originalMailLogId?String(l.originalMailLogId):'ledger:'+l._id)]);
     if(unique.size!==1){report.unmatched++;continue;}
+    if (!permanent) {
+      const reportedAt=new Date(parsed.reportedAt);
+      if (apply && ['delayed','failed'].includes(row.action) && /^[45]\.[0-9]{1,3}\.[0-9]{1,3}$/.test(row.enhancedStatus)) {
+        await Contact.updateMany({userId,email:filter.recipientEmail,$or:[{lastDeliveryReviewAt:null},{lastDeliveryReviewAt:{$lt:reportedAt}}]},
+          {$set:{lastDeliveryReviewAt:reportedAt,lastDeliveryReviewCode:row.enhancedStatus}});
+      }
+      report.inconclusive++;continue;
+    }
     const eventId='dkim-dsn:'+crypto.createHash('sha256').update([String(userId),parsed.rawSha256,row.messageId,row.recipientEmail].join(':')).digest('hex');
     const event={eventId,messageId:row.messageId,recipientEmail:row.recipientEmail,eventType:'permanent_failure',enhancedStatus:row.enhancedStatus};
     if(apply){

@@ -50,7 +50,7 @@ function extractProfessionalEmails(html,url,domain){
       const email=value.toLowerCase(),host=email.split('@')[1];
       if(!host||personalDomains.has(host)||!(host===domain||host.endsWith('.'+domain))||ignored.test(email)||hiring.test(email.split('@')[0]))continue;
       const index=text.toLowerCase().indexOf(email);const nearby=index>=0?text.slice(Math.max(0,index-160),index+email.length+100):text.length<=250?text:'';
-      const title=nearby.match(/\b(?:technical recruiter|university recruiter|campus recruiter|talent acquisition(?: specialist| partner| manager)?|recruiting manager|recruiter|hiring manager|engineering manager.{0,35}hiring|software engineer|software developer|sde|backend engineer|frontend engineer)\b/i)?.[0];
+      const title=nearby.match(/\b(?:technical recruiter|university recruiter|campus recruiter|talent acquisition(?: specialist| partner| manager)?|talent partner|early careers recruiter|recruiting manager|recruiter|hiring manager|engineering manager|machine learning manager|head of engineering|quant research manager|software engineer|software developer|sde|backend engineer|frontend engineer)\b/i)?.[0];
       if(!title)continue;
       const name=nearby.match(/\b([A-Z][a-z]+(?: [A-Z][a-z]+){1,3})\s*(?:[,|—-]\s*)?(?:Technical Recruiter|University Recruiter|Campus Recruiter|Talent Acquisition|Recruiting Manager|Hiring Manager|Software Engineer|Software Developer|SDE|Backend Engineer|Frontend Engineer)\b/)?.[1]||'';
       found.set(email,{email,sourceUrl:url,kind:require('./professionalPatternService').kindForTitle(title)||'recruiter',name,title,confidence:'published_context',score:80,verification:'publicly_listed_not_mailbox_verified'});
@@ -136,7 +136,7 @@ async function fetchCompanyEmails(domain,{timeout=5000,fetchPage=fetchPublicPage
       if(response.contentType.includes('text/html')){
         pagesRead++;
         for(const row of extractProfessionalEmails(response.text,response.url,domain))if(!found.has(row.email))found.set(row.email,row);
-        for(const person of require('./professionalPatternService').extractPeople(response.text,response.url,domain)){people.set(person.name,person);if(person.email)found.set(person.email,{...person,confidence:'published_context',verification:'publicly_listed_not_mailbox_verified'});}
+        for(const person of require('./professionalPatternService').extractPeople(response.text,response.url,domain)){people.set(person.name.normalize('NFKC').toLowerCase(),person);if(person.email)found.set(person.email,{...person,confidence:'published_context',verification:'publicly_listed_not_mailbox_verified'});}
         for (const board of !limited ? linkedBoards(response.text, response.url) : []) {
           if (boardsChecked.size >= 2 || requestsUsed >= maxRequests) break;
           if (boardsChecked.has(board.endpoint.url)) continue;

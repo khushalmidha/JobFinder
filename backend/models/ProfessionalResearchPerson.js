@@ -8,6 +8,8 @@ const schema = new mongoose.Schema({
   title: String,
   kind: String,
   sourceUrl: String,
+  sourceType: String,
+  providerPersonId: String,
   observedAt: Date
 });
 schema.index({ userId: 1, identity: 1 }, { unique: true });

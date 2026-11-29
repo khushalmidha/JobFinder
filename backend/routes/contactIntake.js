@@ -51,7 +51,7 @@ router.post('/pattern-leads/:id/verify',wrap(async req=>{
  const candidate=await admission.stage(userId,{
   email:lead.email,company:lead.company,hrName:lead.name,role:lead.title,contactKind:lead.kind,
   source:'career_crawler',inferenceFlag:true,
-  provenance:[{url:lead.sourceUrl,provider:'observed_pattern',observedAt:lead.observedAt}]
+  provenance:(lead.provenance?.length ? lead.provenance : [{url:lead.sourceUrl,observedAt:lead.observedAt}]).map(row=>({url:row.url,provider:'observed_pattern',observedAt:row.observedAt}))
  },'pending_verification','Pattern candidate awaiting mailbox verification');
  if(!candidate||candidate.state!=='pending_verification')throw Error('Candidate is not eligible for verification');
  return verifyCandidate(userId,candidate);

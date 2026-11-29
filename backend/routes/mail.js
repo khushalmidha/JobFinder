@@ -15,6 +15,14 @@ router.post('/pause-queue', auth, mailController.pauseQueue);
 router.post('/resume-queue', auth, mailController.resumeQueue);
 router.post('/restore-limit-failed', auth, mailController.restoreLimitFailed);
 router.post('/switch-queue-account', auth, mailController.switchQueueAccount);
+router.get('/mailbox-monitor', auth, async (req, res) => {
+  try { res.json(await require('../services/mailboxMonitorService').mailboxStatus(req.user._id)); }
+  catch { res.status(503).json({ error: 'Mailbox monitor status unavailable' }); }
+});
+router.post('/mailbox-monitor/scan', auth, async (req, res) => {
+  try { res.json({ accounts: await require('../services/mailboxMonitorService').scanOwnedMailboxes(req.user._id) }); }
+  catch { res.status(503).json({ error: 'Mailbox scan incomplete; retry from the saved cursor' }); }
+});
 router.post('/scan-bounces', auth, bounceController.scanBounces);
 router.delete('/delete-bounced', auth, bounceController.deleteBounced);
 router.post('/analyze-response', auth, analyzeController.analyzeResponse);

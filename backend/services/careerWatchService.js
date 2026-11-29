@@ -213,7 +213,7 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
  }
  return {jobs:[...jobs.values()],completeBoards,closedPostingUrls,requestsUsed,errors,status:jobs.size?'ok':errors.length?'restricted_or_error':'no_jobs_or_unsupported',unsupported:!jobs.size};
 }
-async function enqueueWatchCompanies(userId,{companyIds}={}){
+async function enqueueWatchCompanies(userId,{companyIds,includeOutreach=false,dryRun=false}={}){
  const Company=require('../models/Company'),Prospect=require('../models/CompanyProspect');
  const companies=await Company.find().lean(),byId=new Map(companies.map(c=>[String(c._id),c]));
  const normalize=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -221,7 +221,7 @@ async function enqueueWatchCompanies(userId,{companyIds}={}){
  const sharedHost=host=>/(^|\.)(?:hiretik\.com|ycombinator\.com|linkedin\.com)$/.test(host);
  const atsHost=host=>/(^|\.)(?:greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|myworkdayjobs\.com|smartrecruiters\.com|recruitee\.com|workday\.com|bamboohr\.com|teamtailor\.com)$/.test(host);
  const officialUrl=value=>{const url=publicUrl(value);return url&&!sharedHost(new URL(url).hostname)?url:null;};
- const rows=[];
+ let rows=[];
  if(companyIds!==undefined){
   if(!Array.isArray(companyIds)||!companyIds.length||companyIds.length>1000||companyIds.some(id=>!require('mongoose').isValidObjectId(id)))throw Error('Valid company IDs required');
   const requested=new Set(companyIds.map(String));for(const c of companies.filter(c=>requested.has(String(c._id))))rows.push({company:c.name,companyId:c._id,careersUrl:c.careersUrl,region:c.isIndia?'India':'Overseas',priority:0});
@@ -235,6 +235,7 @@ async function enqueueWatchCompanies(userId,{companyIds}={}){
    if(!importedKeys.has(key))rows.push({company:c.companyName,careersUrl:c.careersUrl,region:c.regionGroup,priority:c.reportedBaseLowLPA?10:0});
   }
  }
+ if(includeOutreach&&companyIds===undefined)rows=require('./outreachTargetCompanies').includeOutreachTargets(rows);
  let queued=0,updated=0,skipped=0,needsPortalMapping=0,identityConflicts=0;const seen=new Set(),writes=[];
  const existingTasks=new Map((await Task.find({userId}).lean()).map(task=>[task.identityKey,task]));
  for(const source of rows){
@@ -249,11 +250,12 @@ async function enqueueWatchCompanies(userId,{companyIds}={}){
   const domain=new URL(url).hostname.toLowerCase().replace(/^www\./,'');
   let employerDomain=portalStatus==='mapped'&&!atsHost(domain)?domain:null;
   if(existing?.domain){const root=officialUrl('https://'+existing.domain+'/');if(root&&!atsHost(new URL(root).hostname))employerDomain=new URL(root).hostname.replace(/^www\./,'');}
-  const priority=existing&&require('./salaryEvidenceService').qualifyCompany(existing).qualificationStatus==='qualified'?100:source.priority;
+  const priority=existing&&require('./salaryEvidenceService').qualifyCompany(existing).qualificationStatus==='qualified'?100:source.outreachPriority===1?30:source.outreachPriority===2?20:source.priority;
   const metadata={company:source.company,domain,employerDomain,careersUrl:url,region:source.region,regionPriority:/^india$/i.test(source.region)?1:0,portalStatus,priority};
   const previous=existingTasks.get(identityKey);
   if(!previous)writes.push({updateOne:{filter:{userId,identityKey},update:{$setOnInsert:{...metadata,userId,identityKey,nextScanAt:new Date(),state:'queued'}},upsert:true}});
   else if(previous.state!=='running'&&!(previous.portalStatus==='mapped'&&portalStatus==='needs_portal_mapping')){
+   if(!includeOutreach&&[20,30].includes(previous.priority)&&metadata.priority!==100)metadata.priority=previous.priority;
    const changes=Object.fromEntries(Object.entries(metadata).filter(([key,value])=>previous[key]!==value));
    if(Object.keys(changes).length){
     if(changes.careersUrl)changes.nextScanAt=new Date();
@@ -262,6 +264,7 @@ async function enqueueWatchCompanies(userId,{companyIds}={}){
    }
   }
  }
+ if(dryRun)return {dryRun:true,queued:writes.filter(write=>write.updateOne.upsert).length,updated:writes.filter(write=>!write.updateOne.upsert).length,skipped,sourceRows:rows.length,needsPortalMapping,identityConflicts};
  if(writes.length){const result=await Task.bulkWrite(writes,{ordered:false});queued=result.upsertedCount||0;updated=result.modifiedCount||0;}
  await Config.updateOne({userId},{$setOnInsert:{enabled:false}},{upsert:true});return {queued,updated,skipped,duplicateSourceRows:skipped,sourceRows:rows.length,needsPortalMapping,identityConflicts};
 }
@@ -356,7 +359,7 @@ async function scanDueContacts(config, {
    {$or:[{contactLeaseUntil:null},{contactLeaseUntil:{$lte:now}}]}
   ]
  },{$set:{contactLeaseToken:token,contactLeaseUntil:new Date(+now+120000),lastContactAttemptAt:now}},
- {sort:{regionPriority:-1,nextContactScanAt:1,lastContactScanAt:1},returnDocument:'after'}).lean();
+ {sort:{regionPriority:-1,nextContactScanAt:1,priority:-1,lastContactScanAt:1},returnDocument:'after'}).lean();
  if (!task) return taskId?{status:'not_due'}:undefined;
  let error='',summary;
  try {

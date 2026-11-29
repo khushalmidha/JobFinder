@@ -5,7 +5,7 @@ const { normalizeDomain } = require('./publicEmailDiscovery');
 const { qualifyCompany } = require('./salaryEvidenceService');
 const { reserveResearch } = require('./researchBudgetService');
 const { isDomainConsistent } = require('./ghostScoutService');
-const TARGET_RECRUITER_TITLES = ['Technical Recruiter', 'Talent Acquisition', 'University Recruiter', 'Campus Recruiter', 'Early Careers Recruiter'];
+const TARGET_RECRUITER_TITLES = ['Recruiter', 'Technical Recruiter', 'Talent Acquisition', 'Talent Partner', 'University Recruiter', 'Campus Recruiter', 'Early Careers Recruiter', 'Hiring Manager', 'Engineering Manager', 'Machine Learning Manager', 'Engineering Lead', 'Quant Research Manager', 'Head of Engineering'];
 
 async function providerCall({ userId, credits, url, apiKey, payload, provider, reserve = reserveResearch, fetchImpl = fetch }) {
   if (!userId || !apiKey) throw new Error('Authenticated owner and provider key required');
@@ -28,7 +28,7 @@ async function searchHunterDomain(domain, apiKey, limit = 5, { userId, reserve =
   const data = await response.json();
   return (data.data?.emails || []).slice(0, limit).filter(item => isDomainConsistent(item.value, domain)).map(item => ({
     email: item.value.toLowerCase(), hrName: [item.first_name, item.last_name].filter(Boolean).join(' '),
-    domain, role: item.position || 'Recruiting contact', source: 'hunter.io',
+    domain, role: item.position || 'Recruiting contact', contactKind: require('./professionalPatternService').kindForTitle(item.position || '') || (item.type === 'generic' ? 'role_inbox' : 'recruiter'), source: 'hunter.io',
     provenance: (item.sources || []).map(s => ({ url: s.uri, provider: 'hunter.io', observedAt: new Date() })),
     inferenceFlag: !(item.sources || []).length, vendorStatus: item.verification?.status || 'unknown',
     verificationStatus: item.verification?.status === 'invalid' ? 'invalid' : ['accept_all', 'catch_all'].includes(item.verification?.status) ? 'catch_all' : !(item.sources || []).length ? 'inferred_unverified' : 'publicly_sourced',
@@ -40,7 +40,7 @@ async function searchApolloPeople({ domains = [], titles = TARGET_RECRUITER_TITL
   if (!cleanDomains.length) throw new Error('At least one company domain is required');
   const data = await providerCall({ userId, apiKey, credits: 0, provider: 'apollo', reserve, fetchImpl,
     url: 'https://api.apollo.io/api/v1/mixed_people/api_search',
-    payload: { q_organization_domains_list: cleanDomains, person_titles: titles, page: 1, per_page: Math.max(1, Math.min(25, Number(perPage) || 10)) } });
+    payload: { q_organization_domains_list: cleanDomains, person_titles: titles, person_locations: ['India'], page: 1, per_page: Math.max(1, Math.min(25, Number(perPage) || 10)) } });
   // Discovery is not email retrieval; do not turn redacted names into identities.
   return (data.people || []).map(p => ({ providerPersonId: p.id, firstName: p.first_name || '', lastNamePreview: p.last_name_obfuscated || '', title: p.title || '', hasEmail: !!p.has_email, organization: p.organization?.name || '', source: 'apollo.io', discoveryOnly: true }));
 }

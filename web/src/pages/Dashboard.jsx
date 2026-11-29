@@ -4,6 +4,8 @@ import api from '../services/api';
 import { Search, Mail, Filter, AlertCircle, Briefcase, ChevronDown, ChevronUp, Download, Play, Pause, RefreshCw, Trash2, Sparkles, CheckCircle2, ShieldCheck, XCircle, AlertTriangle, RotateCcw, ArrowRightLeft, X, FileText, Copy } from 'lucide-react';
 import ComposePanel from '../components/ComposePanel';
 import ContactDiscoveryStatus from '../components/ContactDiscoveryStatus';
+import MailboxMonitor from '../components/MailboxMonitor';
+import PeopleResearch from '../components/PeopleResearch';
 import { contactRole, contactTypes } from '../services/contactTypes';
 
 const Dashboard = () => {
@@ -324,7 +326,7 @@ const Dashboard = () => {
     const kind = contactRole(contact);
     const matchesRole = !kindFilter || kind === kindFilter;
     if (term.startsWith('@')) return matchesRole && String(contact.email||'').toLowerCase().endsWith(term);
-    return matchesRole && [contact.company,contact.hrName,contact.email].some(value=>String(value||'').toLowerCase().includes(term));
+    return matchesRole && [contact.company,contact.hrName,contact.email,contact.role].some(value=>String(value||'').toLowerCase().includes(term));
   });
   const capitalizeCompany = (name) => {
     return name.split(' ').map(word => word ? word.charAt(0).toUpperCase() + word.slice(1) : '').join(' ');
@@ -485,6 +487,8 @@ const Dashboard = () => {
           </div>
           <div className="mt-3 space-y-2">
             <ContactDiscoveryStatus />
+            <MailboxMonitor onScanned={() => fetchContacts(true)} />
+            <PeopleResearch />
           </div>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
@@ -762,7 +766,7 @@ const Dashboard = () => {
             <input 
               type="text" 
               aria-label="Search contacts"
-              placeholder="Search company, email or @gmail.com"
+              placeholder="Search company, email or role"
               value={search}
               onChange={(e) => { setSearch(e.target.value); setSelectedIds(new Set()); }}
               className="w-full pl-9 pr-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 focus:ring-2 focus:ring-yellow-500 outline-none text-sm text-zinc-200 placeholder:text-zinc-500"
@@ -990,6 +994,9 @@ const Dashboard = () => {
                               </span>
                             )}
 
+                            {contact.lastDeliveryReviewCode && (
+                              <span className="text-xs text-amber-300">Delivery review · {contact.lastDeliveryReviewCode}</span>
+                            )}
                             {contact.isShared && (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30">
                                 🌐 Shared
@@ -1065,7 +1072,7 @@ const Dashboard = () => {
       {/* INVALID / UNVERIFIED EMAILS TAB (SEPARATED, NOT DELETED) */}
       {activeTab==='unverified'&&patternRows.some(row=>!kindFilter||row.kind===kindFilter)&&<details className="my-3 rounded-lg border border-zinc-800 p-3">
         <summary className="cursor-pointer text-sm">Pattern candidates for verification</summary>
-        {patternRows.filter(row=>(!kindFilter||row.kind===kindFilter)&&(!search||[row.company,row.email,row.name].some(value=>value?.toLowerCase().includes(search.toLowerCase())))).map(row=>
+        {patternRows.filter(row=>(!kindFilter||row.kind===kindFilter)&&(!search||[row.company,row.email,row.name,row.title].some(value=>value?.toLowerCase().includes(search.toLowerCase())))).map(row=>
           <div key={row._id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800 pt-2 text-sm">
             <span className="break-all">{row.name} · {row.company} · {row.email} <span className="text-amber-300">Guess</span></span>
             <button type="button" disabled={checkingMailbox} onClick={()=>verifyPattern(row)} className="rounded border border-zinc-700 px-3 py-1.5">Verify with Hunter</button>

@@ -16,7 +16,11 @@ router.put('/config',wrap(async(req,res)=>{
  if(req.body.dailyRequestLimit!==undefined){if(!Number.isInteger(req.body.dailyRequestLimit)||req.body.dailyRequestLimit<0||req.body.dailyRequestLimit>50000)throw Error('Use a free HTTP daily request budget between 0 and 50000');set.dailyRequestLimit=req.body.dailyRequestLimit;}
  res.json({config:await Config.findOneAndUpdate({userId:req.user._id},{$set:set},{upsert:true,returnDocument:'after',runValidators:true})});
 }));
-router.post('/enqueue',wrap(async(req,res)=>res.json(await service.enqueueWatchCompanies(req.user._id,{companyIds:req.body.companyIds}))));
+router.post('/enqueue',wrap(async(req,res)=>{
+ const {companyIds,includeOutreach,dryRun}=req.body;
+ if(includeOutreach!==undefined&&typeof includeOutreach!=='boolean'||dryRun!==undefined&&typeof dryRun!=='boolean')throw Error('Use boolean queue options');
+ res.json(await service.enqueueWatchCompanies(req.user._id,{companyIds,includeOutreach,dryRun}));
+}));
 router.post('/run',wrap(async(req,res)=>{
  if(req.body.dryRun!==undefined&&typeof req.body.dryRun!=='boolean')throw Error('dryRun must be boolean');
  res.json(await service.runCareerWatchOnce({userId:req.user._id,dryRun:req.body.dryRun!==false,maxCompanies:req.body.maxCompanies??1,maxRequests:req.body.maxRequests??12,maxRuntimeSeconds:30}));

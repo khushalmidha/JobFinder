@@ -51,11 +51,12 @@ mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/jobfinder
     initJobScheduler();
     require('./services/researchQueueService').initResearchScheduler();
     // Build only additive indexes. The worker stays off unless explicitly enabled.
-    await Promise.all(['OutreachCampaign','OutreachDispatch','OutreachRuntime','MailLog','DeliveryLedger','CompanyImportRun','CompanyProspect','PublicRecruitmentLead','EmailVerificationChallenge','EmailVerificationBudget','EmailVerificationReceipt','DeliveryEventReceipt','OutreachReminder','RecipientSuppression','MailboxProof','ContactCandidate','CareerWatchConfig','CareerWatchTask','CareerWatchJob','CareerWatchNotification','ProfessionalLead'].map(model => require(`./models/${model}`).init()));
+    await Promise.all(['OutreachCampaign','OutreachDispatch','OutreachRuntime','MailLog','DeliveryLedger','CompanyImportRun','CompanyProspect','PublicRecruitmentLead','EmailVerificationChallenge','EmailVerificationBudget','EmailVerificationReceipt','DeliveryEventReceipt','OutreachReminder','MailboxScan','ProfessionalResearchPerson','RecipientSuppression','MailboxProof','ContactCandidate','CareerWatchConfig','CareerWatchTask','CareerWatchJob','CareerWatchNotification','ProfessionalLead'].map(model => require(`./models/${model}`).init()));
     require('./services/careerWatchService').initCareerWatchScheduler();
     require('./services/campaignWorkerService').initCampaignScheduler();
     require('./services/retentionService').initRetentionScheduler();
     require('./services/contactHygieneService').initHygieneScheduler();
+    require('./services/mailboxMonitorService').initMailboxMonitor();
 
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
