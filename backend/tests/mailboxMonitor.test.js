@@ -15,6 +15,7 @@ const { scanOwnedMailboxes } = require('../services/mailboxMonitorService');
 let mongo;
 before(async () => {
   process.env.CONTACT_ADMISSION_ENABLED = 'false';
+  process.env.ENCRYPTION_KEY = 'fixture-mailbox-monitor-encryption-key';
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri());
   await MailboxScan.init();
@@ -56,6 +57,7 @@ test('resumable readonly scans correlate replies and trusted failures across con
   ];
   const inboxReads = [];
   const mailboxFactory = async config => {
+    assert.equal(config.pass, 'synthetic');
     const list = headers[config.user === 'first@gmail.com' ? 0 : 1];
     return {
       mailbox: { uidValidity: 4n, uidNext: list.length + 1 },

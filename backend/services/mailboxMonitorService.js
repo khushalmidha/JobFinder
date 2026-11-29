@@ -120,7 +120,7 @@ async function scanAccount(user, group, { mailboxFactory = createMailbox, applyD
 }
 
 async function scanOwnedMailboxes(userId, options) {
-  const user = await User.findById(userId).select('smtpConfig smtpConfigs').lean();
+  const user = await User.findById(userId).select('smtpConfig smtpConfigs');
   if (!user) return [];
   const reports = [];
   for (const group of groupedSenders(user)) reports.push(await scanAccount(user, group, options));
@@ -129,7 +129,7 @@ async function scanOwnedMailboxes(userId, options) {
 
 async function mailboxStatus(userId) {
   const [user, saved] = await Promise.all([
-    User.findById(userId).select('smtpConfig smtpConfigs').lean(),
+    User.findById(userId).select('smtpConfig smtpConfigs'),
     Scan.find({ userId }).select('accountKey lastReport').lean()
   ]);
   const scans = new Map(saved.map(row => [row.accountKey, row.lastReport]));
@@ -146,7 +146,7 @@ function initMailboxMonitor() {
       const now = new Date();
       const rows = await Scan.find({ nextAt: { $lte: now }, $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }] }).sort({ nextAt: 1 }).limit(10).lean();
       for (const row of rows) {
-        const user = await User.findById(row.userId).select('smtpConfig smtpConfigs').lean();
+        const user = await User.findById(row.userId).select('smtpConfig smtpConfigs');
         const group = user && groupedSenders(user).find(item => item.key === row.accountKey);
         if (group) await scanAccount(user, group);
         else await Scan.updateOne({ _id: row._id, nextAt: row.nextAt }, { $unset: { nextAt: '' } });

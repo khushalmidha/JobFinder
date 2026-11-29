@@ -24,7 +24,7 @@ function sourceLink(value, domain) {
 
 async function ownerTargets(userId) {
   const [owner, tasks] = await Promise.all([
-    User.findById(userId).select('blockedCompanies apolloApiKey').lean(),
+    User.findById(userId).select('blockedCompanies apolloApiKey'),
     Task.find({ userId, region: 'India', portalStatus: 'mapped', employerDomain: { $type: 'string' } }).select('company employerDomain').lean()
   ]);
   if (!owner) throw new Error('Discovery owner not found');
