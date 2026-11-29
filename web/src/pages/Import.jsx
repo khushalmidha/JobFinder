@@ -107,7 +107,6 @@ export default function Import() {
       if (!unique.size) setStatus({ error: true, text: data?.error || 'No email addresses found.' });
       else if (fallback || data?.error) setStatus({ text: fallback ? 'Extracted emails from the pasted text using local parsing.' : 'Extraction ended early. Review the returned rows.' });
       setRows([...unique.values()]);
-      setTypeFilter('');
       setPage(0);
     } catch (error) {
       setStatus({ error: true, text: errorMessage(error, 'Could not extract contacts.') });
@@ -193,6 +192,18 @@ export default function Import() {
         <span>{status.text}</span>
       </div>}
 
+      <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3">
+        <label className="flex flex-wrap items-center gap-2 text-sm">
+          Filter by contact type
+          <select value={typeFilter} disabled={busy} onChange={event => { setTypeFilter(event.target.value); setPage(0); }}
+            className="rounded border border-zinc-700 bg-zinc-950 p-2">
+            <option value="">All types{rows.length > 0 ? ` (${rows.length})` : ''}</option>
+            {contactTypes.map(([type, label]) => <option key={type} value={type}>{label}{rows.length > 0 ? ` (${typeCounts[type] || 0})` : ''}</option>)}
+          </select>
+        </label>
+        {!rows.length && <p className="text-sm text-zinc-400">Applies to both uploads and pasted text.</p>}
+      </div>
+
       {!rows.length ? <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-zinc-900 rounded-xl shadow-sm border border-zinc-800 p-5 md:p-8 flex flex-col justify-center">
           <h2 className="font-bold text-zinc-100 mb-2 text-center">Upload File</h2>
@@ -246,16 +257,6 @@ export default function Import() {
               {operation === 'save' ? `Importing… ${progress} / ${visibleRows.length}` : `Save ${typeFilter ? 'Filtered' : 'All'} ${visibleRows.length} ${visibleRows.length === 1 ? 'Contact' : 'Contacts'}`}
             </button>
           </div>
-        </div>
-        <div className="border-b border-zinc-800 px-4 py-3">
-          <label className="flex flex-wrap items-center gap-2 text-sm">
-            Filter by contact type
-            <select value={typeFilter} disabled={busy} onChange={event => { setTypeFilter(event.target.value); setPage(0); }}
-              className="rounded border border-zinc-700 bg-zinc-950 p-2">
-              <option value="">All types ({rows.length})</option>
-              {contactTypes.map(([type, label]) => <option key={type} value={type}>{label} ({typeCounts[type] || 0})</option>)}
-            </select>
-          </label>
         </div>
         {!visibleRows.length && <p className="p-4 text-sm text-zinc-400">No contacts match this filter.</p>}
         <div className="overflow-x-auto">

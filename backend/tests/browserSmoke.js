@@ -639,6 +639,9 @@ async function main() {
     assert.equal(await page.getByRole('textbox',{name:'Email, row 1'}).inputValue(),'careers@fixture.example');
     assert.equal(await page.getByRole('textbox',{name:'Company, row 1'}).inputValue(),'Paste Override');
     await page.getByRole('button',{name:'Clear / Cancel'}).click();
+    const typeFilter=page.getByLabel('Filter by contact type');
+    await typeFilter.selectOption('hiring_manager');
+    assert.equal(await typeFilter.locator('option:checked').textContent(),'Hiring Manager');
     await page.getByLabel('Paste contact text').fill(
       'Anya, Hiring Manager, anya@fixture.example\n' +
       'Dev, SDE, dev@fixture.example\n' +
@@ -646,7 +649,9 @@ async function main() {
       'Talent Acquisition, talent-person@fixture.example'
     );
     await page.getByRole('button',{name:'Extract from Text'}).click();
-    const typeFilter=page.getByLabel('Filter by contact type');
+    await page.getByRole('heading',{name:'Review Sheet Data'}).waitFor();
+    assert.equal(await typeFilter.inputValue(),'hiring_manager');
+    assert.equal(await page.getByRole('textbox',{name:'Email, row 1'}).inputValue(),'anya@fixture.example');
     await typeFilter.selectOption('engineer');
     assert.equal(await page.getByRole('textbox',{name:'Email, row 1'}).inputValue(),'dev@fixture.example');
     await typeFilter.selectOption('role_inbox');
