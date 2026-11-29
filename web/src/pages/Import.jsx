@@ -252,7 +252,7 @@ export default function Import() {
             <p className="text-sm text-zinc-400">{rows.length} {rows.length === 1 ? 'contact' : 'contacts'} detected. Edit or remove rows before saving.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} onClick={() => { setRows([]); setStatus(null); }} className="px-4 py-2 rounded-lg text-sm text-zinc-400 hover:bg-zinc-800">Clear / Cancel</button>
+            <button type="button" disabled={busy} onClick={() => { setRows([]); setTypeFilter(''); setPage(0); setStatus(null); }} className="px-4 py-2 rounded-lg text-sm text-zinc-400 hover:bg-zinc-800">Clear / Cancel</button>
             <button type="button" disabled={busy || !visibleRows.length} onClick={save} className="px-4 py-2 rounded-lg bg-green-500 hover:bg-green-400 text-sm font-bold text-zinc-950 disabled:opacity-50">
               {operation === 'save' ? `Importing… ${progress} / ${visibleRows.length}` : `Save ${typeFilter ? 'Filtered' : 'All'} ${visibleRows.length} ${visibleRows.length === 1 ? 'Contact' : 'Contacts'}`}
             </button>
