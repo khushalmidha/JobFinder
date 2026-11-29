@@ -30,7 +30,7 @@ async function main() {
     app.use('/api/campaigns',require('../routes/campaigns'));app.use('/api/company-imports',require('../routes/companyImport'));
     app.use('/api/contacts',require('../routes/contact'));app.use('/api/mail',require('../routes/mail'));
     app.use('/api/crm',require('../routes/crm'));app.use('/api/contact-intake',require('../routes/contactIntake'));
-    app.use('/api/upload',require('../routes/upload'));app.use('/api/professional-discovery',require('../routes/professionalDiscovery'));
+    app.use('/api/career-watch',require('../routes/careerWatch'));app.use('/api/upload',require('../routes/upload'));app.use('/api/professional-discovery',require('../routes/professionalDiscovery'));
     await Promise.all(['OutreachCampaign','OutreachDispatch','OutreachRuntime'].map(m=>require(`../models/${m}`).init()));
     app.all('/submitted',(_req,res)=>{submissions++;res.send('Unexpected submission');});
     app.get('/fixture',(_req,res)=>res.type('html').send(`<!doctype html><title>Synthetic form QA</title><h1>Local Workday / Google-style fixture</h1><p>No real employer or applicant data.</p><form action="/submitted"><label>First name <input id="first" data-automation-id="legalNameSection_firstName"></label><label>Expected salary <input id="salary"></label><button type="button" role="combobox" aria-label="Country" aria-controls="countries">Select</button><div id="countries" role="listbox" hidden><div role="option">India</div></div><div role="combobox" aria-label="State" aria-controls="states">Canada</div><div id="states" hidden><div role="option">Karnataka</div></div><label><input id="consent" type="checkbox">I consent to use my email</label><button>Submit application</button></form><script>window.blocked=0;const trigger=document.querySelector('button[role=combobox]');trigger.onclick=()=>{document.querySelector('#countries').hidden=false};document.querySelector('[role=option]').onclick=()=>{trigger.setAttribute('data-value','India');trigger.textContent='India';for(const method of ['submit','requestSubmit']){try{document.querySelector('form')[method]()}catch{window.blocked++}}};</script>`));
@@ -579,8 +579,22 @@ async function main() {
     await page.getByRole('row').filter({hasText:'jobs@expired.example'}).getByText('Personally checked',{exact:true}).waitFor();
     assert.equal(await Proof.countDocuments({userId:owner,email:'jobs@expired.example',expiresAt:{$gt:new Date()}}),0);
 
-    assert.deepEqual(await page.locator('nav a').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),['/jobs','/','/import']);
-    await page.goto(base+'/companies?q=retained');await page.getByRole('heading',{name:'Contacts by Company',exact:true}).waitFor();
+    assert.deepEqual(await page.locator('nav a').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),['/jobs','/companies','/','/import']);
+    const WatchTask=require('../models/CareerWatchTask');
+    await WatchTask.create({userId:owner,company:company.name,domain:'employer.example',employerDomain:'employer.example',
+      careersUrl:'https://employer.example/careers',portalStatus:'mapped',state:'failed',lastScannedAt:date,lastError:'Synthetic source error'});
+    await WatchTask.create({userId:new mongoose.Types.ObjectId(),company:company.name,domain:'other-owner.example',
+      careersUrl:'https://other-owner.example/careers',portalStatus:'mapped',lastScannedAt:date});
+    await page.goto(base+'/companies?q=Synthetic');
+    await page.getByRole('heading',{name:'Companies',exact:true}).waitFor();
+    const companyRow = page.getByRole('article').filter({has:page.getByRole('heading',{name:company.name,exact:true})});
+    await companyRow.getByText(/Scan had errors/).waitFor();
+    assert.equal(await companyRow.getByRole('link',{name:'Careers portal'}).count(),1);
+    assert.equal(await companyRow.getByRole('link',{name:'Careers portal'}).getAttribute('href'),'https://employer.example/careers');
+    await companyRow.getByText(/16.18 LPA fixed base/).waitFor();
+    await page.getByLabel('Search companies').fill('NoSuchCompanyFixture');
+    await page.getByText('No companies match this filter.').waitFor();
+    await page.goto(base+'/?q=retained');await page.getByRole('heading',{name:'Contacts by Company',exact:true}).waitFor();
     assert.equal(new URL(page.url()).searchParams.get('q'),'retained');
     assert.equal(await page.getByRole('combobox',{name:'Mail tools'}).count(),0);
     for (const section of ['Verified','Unverified','Blocked'])

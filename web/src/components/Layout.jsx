@@ -1,7 +1,7 @@
 import React, {Suspense,useEffect,useState} from 'react';
 import api from '../services/api';
 import { Link, useLocation, useNavigate, Outlet } from 'react-router-dom';
-import { Mail, Settings, LogOut, Send, Briefcase, Upload } from 'lucide-react';
+import { Mail, Settings, LogOut, Send, Briefcase, Building2, Upload } from 'lucide-react';
 
 const Layout = ({ onLogout }) => {
   const location = useLocation();
@@ -17,6 +17,7 @@ const Layout = ({ onLogout }) => {
 
   const navItems = [
     { path: '/jobs', label: 'Jobs', icon: Briefcase },
+    { path: '/companies', label: 'Companies', icon: Building2 },
     { path: '/', label: 'Mails', icon: Mail },
     { path: '/import', label: 'Import contacts', icon: Upload },
   ];

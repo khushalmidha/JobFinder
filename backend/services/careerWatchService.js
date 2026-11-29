@@ -342,6 +342,7 @@ async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests
 async function scanDueContacts(config, {
  discover = require('./professionalDiscoveryService').runDiscovery,
  budgetFor = require('./researchBudgetService').researchRequestBudget,
+ taskId,
  clock = () => new Date()
 } = {}) {
  if (config.discoverContacts===false || process.env.RESEARCH_STOP==='true') return;
@@ -349,18 +350,19 @@ async function scanDueContacts(config, {
  const budget=await budgetFor(config.userId,now);
  if(budget.stopped||budget.remaining<2)return {status:budget.stopped?'stopped':'budget_exhausted'};
  const task=await Task.findOneAndUpdate({
-  userId:config.userId,employerDomain:{$exists:true,$nin:[null,'']},
+  userId:config.userId,employerDomain:{$exists:true,$nin:[null,'']},...(taskId?{_id:taskId}:{}),
   $and:[
    {$or:[{nextContactScanAt:{$lte:now}},{nextContactScanAt:null,lastContactScanAt:{$lte:new Date(+now-7*86400000)}},{nextContactScanAt:null,lastContactScanAt:null}]},
    {$or:[{contactLeaseUntil:null},{contactLeaseUntil:{$lte:now}}]}
   ]
  },{$set:{contactLeaseToken:token,contactLeaseUntil:new Date(+now+120000),lastContactAttemptAt:now}},
  {sort:{regionPriority:-1,nextContactScanAt:1,lastContactScanAt:1},returnDocument:'after'}).lean();
- if (!task) return;
- let error='';
+ if (!task) return taskId?{status:'not_due'}:undefined;
+ let error='',summary;
  try {
-  const result=await discover({userId:config.userId,domains:[task.employerDomain],companyContext:{company:task.company,region:task.region},
+  const result=await discover({userId:config.userId,domains:[task.employerDomain],companyContext:{company:task.company,region:task.region,careersUrl:task.careersUrl},
    saveToContacts:config.autoImportContacts===true,allowPublicUnverified:true,dryRun:false,maxRequests:Math.min(8,budget.remaining)});
+  summary={newLeads:result.newLeads||0,added:result.sheet?.added||0};
   const scan=result.companies?.[0];
   if(scan?.status!=='complete') error=scan?.status || 'Discovery did not finish';
  } catch (failure) { error=String(failure.message).slice(0,500); }
@@ -368,6 +370,7 @@ async function scanDueContacts(config, {
  await Task.updateOne({_id:task._id,contactLeaseToken:token},{$set:{
   nextContactScanAt:new Date(+finished+(error?5*3600000:7*86400000)),contactLastError:error,...(error?{}:{lastContactScanAt:finished})
  },$unset:{contactLeaseToken:1,contactLeaseUntil:1}});
+ return {status:error?'incomplete':'complete',...summary};
 }
 function initCareerWatchScheduler(){
  if(process.env.CAREER_WATCH_ENABLED!=='true')return;

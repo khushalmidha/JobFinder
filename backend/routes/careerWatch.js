@@ -21,6 +21,17 @@ router.post('/run',wrap(async(req,res)=>{
  if(req.body.dryRun!==undefined&&typeof req.body.dryRun!=='boolean')throw Error('dryRun must be boolean');
  res.json(await service.runCareerWatchOnce({userId:req.user._id,dryRun:req.body.dryRun!==false,maxCompanies:req.body.maxCompanies??1,maxRequests:req.body.maxRequests??12,maxRuntimeSeconds:30}));
 }));
+router.get('/coverage',wrap(async(req,res)=>res.json(await require('../services/companyCoverageService').getCoverage(req.user._id))));
+router.post('/coverage/:id/contact-scan',wrap(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id))throw Error('Invalid portal ID');
+ const { _id:userId }=req.user;
+ if(!await Task.exists({_id:req.params.id,userId,portalStatus:'mapped',employerDomain:{$nin:['',null]}}))
+   return res.status(404).json({error:'Mapped company portal unavailable'});
+ const config=await Config.findOne({userId,enabled:true,discoverContacts:{$ne:false}}).lean();
+ if(!config||process.env.CAREER_WATCH_ENABLED!=='true'||process.env.PROFESSIONAL_DISCOVERY_BACKGROUND_ENABLED!=='true')
+   return res.json({status:'disabled'});
+ res.json(await service.scanDueContacts(config,{taskId:req.params.id})||{status:'stopped'});
+}));
 router.get('/tasks',wrap(async(req,res)=>{
  const filter={userId:req.user._id};if(req.query.portalStatus==='needs_portal_mapping')filter.portalStatus='needs_portal_mapping';
  const page=Math.max(1,Math.min(10000,parseInt(req.query.page)||1)),limit=50;
