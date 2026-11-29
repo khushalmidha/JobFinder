@@ -77,7 +77,11 @@ function companyDirectory({ companies, prospects, tasks, contacts, pending, now 
     if(task.region)item.regions.add(task.region);
     const { state, lastScannedAt, nextScanAt, lastError, lastFound, lastContactScanAt, lastContactAttemptAt,
       nextContactScanAt, contactLastError, employerDomain } = task;
-    item.tasks.push({ id:String(task._id), portal:safePortal(task), employerDomain, state, lastScannedAt,
+    const portalReview = task.portalReview?.note ? {
+      note:task.portalReview.note, checkedAt:task.portalReview.checkedAt,
+      evidenceUrl:sourceUrl(task.portalReview.evidenceUrl)?task.portalReview.evidenceUrl:null
+    } : null;
+    item.tasks.push({ id:String(task._id), portal:safePortal(task), portalReview, employerDomain, state, lastScannedAt,
       nextScanAt, lastError, lastFound, lastContactScanAt, lastContactAttemptAt, nextContactScanAt, contactLastError });
   }
   for (const [rows,field] of [[contacts,'contacts'],[pending,'pending']]) {
@@ -96,6 +100,8 @@ function companyDirectory({ companies, prospects, tasks, contacts, pending, now 
     salary:salarySummary(item.companies[0],item.prospects,now),
     portals:item.tasks.filter(task=>task.portal).sort((a,b)=>+date(b.lastScannedAt)-+date(a.lastScannedAt)),
     monitoringUnmapped:item.tasks.some(task=>!task.portal), hasWatchTask:item.tasks.length>0,
+    portalReview:item.tasks.filter(task=>!task.portal&&task.portalReview)
+      .sort((a,b)=>+date(b.portalReview.checkedAt)-+date(a.portalReview.checkedAt))[0]?.portalReview||null,
     lastContactAt:newest(item.tasks.map(task=>task.lastContactAttemptAt || task.lastContactScanAt)),
     contacts:item.contacts, pending:item.pending
   }));

@@ -592,6 +592,14 @@ async function main() {
     assert.equal(await companyRow.getByRole('link',{name:'Careers portal'}).count(),1);
     assert.equal(await companyRow.getByRole('link',{name:'Careers portal'}).getAttribute('href'),'https://employer.example/careers');
     await companyRow.getByText(/16.18 LPA fixed base/).waitFor();
+    await WatchTask.create({userId:owner,company:'Reviewed Portal Fixture',domain:'unmapped-reviewed.invalid',
+      careersUrl:'https://unmapped-reviewed.invalid/',portalStatus:'needs_portal_mapping',
+      portalReview:{note:'Employer portal unavailable',checkedAt:date,evidenceUrl:'https://example.org/review'}});
+    await page.goto(base+'/companies?q=Reviewed%20Portal%20Fixture');
+    const reviewedRow=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Reviewed Portal Fixture'})});
+    await reviewedRow.getByText('Portal reviewed',{exact:true}).waitFor();
+    assert.equal(await reviewedRow.getByRole('link',{name:'Portal evidence'}).getAttribute('href'),'https://example.org/review');
+    assert.equal(await reviewedRow.getByRole('link',{name:'Careers portal'}).count(),0);
     await page.getByLabel('Search companies').fill('NoSuchCompanyFixture');
     await page.getByText('No companies match this filter.').waitFor();
     await page.goto(base+'/?q=retained');await page.getByRole('heading',{name:'Contacts by Company',exact:true}).waitFor();

@@ -16,7 +16,7 @@ test('company directory separates reported pay and scoped portal attempts', () =
       state:'failed', lastScannedAt:now,lastError:'Fixture error' },
     { _id:'second', company:'Fixture Engineering', portalStatus:'mapped',careersUrl:'https://job-boards.greenhouse.io/fixture',
       lastContactScanAt:now },
-    { _id:'pending', company:'Unmapped employer', portalStatus:'needs_portal_mapping',careersUrl:'https://unmapped-abcd.invalid/' }],
+    { _id:'pending', company:'Unmapped employer', portalStatus:'needs_portal_mapping',careersUrl:'https://unmapped-abcd.invalid/',portalReview:{note:'No verified portal',checkedAt:now,evidenceUrl:'https://example.org/source'} }],
     contacts:[{_id:{company:'Fixture Engineering',kind:'hiring_manager'},total:2}],
     pending:[{_id:{company:'Fixture Engineering',kind:'recruiter'},total:1}],
     now
@@ -31,5 +31,7 @@ test('company directory separates reported pay and scoped portal attempts', () =
   assert.equal(employer.contacts.hiring_manager,2);
   assert.equal(employer.pending.recruiter,1);
   assert.equal(rows.find(row=>row.id==='prospect:ambiguous').salary.estimatedBase.low,99);
-  assert.equal(rows.find(row=>row.name==='Unmapped employer').portals.length,0);
+  const unmapped=rows.find(row=>row.name==='Unmapped employer');
+  assert.equal(unmapped.portals.length,0);
+  assert.deepEqual(unmapped.portalReview,{note:'No verified portal',checkedAt:now,evidenceUrl:'https://example.org/source'});
 });

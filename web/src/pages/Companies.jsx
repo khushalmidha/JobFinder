@@ -122,7 +122,14 @@ export default function Companies() {
           <div>
             <h2 className="font-semibold text-zinc-100">{company.name}</h2>
             <p className="text-xs text-zinc-400">{company.regions.join(' · ')}</p>
-            {!primary && <p className="mt-2 text-xs text-amber-300">{company.monitoringUnmapped ? 'Portal mapping pending' : 'Portal monitoring not configured'}</p>}
+            {!primary && <p className="mt-2 text-xs text-amber-300">{company.portalReview ? 'Portal reviewed' :
+              company.monitoringUnmapped ? 'Portal mapping pending' : 'Portal monitoring not configured'}</p>}
+            {!primary && company.portalReview && <div className="mt-1 space-y-1 text-xs text-zinc-300">
+              <p>{company.portalReview.note}</p>
+              {company.portalReview.checkedAt && <p className="text-zinc-500">Reviewed {when(company.portalReview.checkedAt)}</p>}
+              {company.portalReview.evidenceUrl && <a href={company.portalReview.evidenceUrl} target="_blank" rel="noreferrer"
+                className="text-yellow-400 hover:underline">Portal evidence</a>}
+            </div>}
           </div>
           <Pay salary={company.salary} />
           <div className="space-y-2 text-sm">
