@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {normalizeDomain,extractEmails,isPublicIP}=require('../services/publicEmailDiscovery');
+const {normalizeDomain,extractEmails,isPublicIP,fetchCompanyEmails}=require('../services/publicEmailDiscovery');
 test('only sources employer-domain emails that were actually shown on a public page',()=>{
   const html='<p>Our talent team: <a href="mailto:recruiting@acme.com">Email</a>. Ignore spam@example.org</p>';
   const result=extractEmails(html,'https://acme.com/careers','acme.com');
@@ -90,4 +90,21 @@ test('generic inboxes published solely for accommodations or fraud reporting are
   assert.deepEqual(extractEmails(page,'https://acme.com/careers','acme.com').map(row=>row.email),['recruitmentenquiries@acme.com']);
   assert.deepEqual(extractEmails(page+'<p>Apply by sending a CV to careers@acme.com</p>',
     'https://acme.com/careers','acme.com').map(row=>row.email),['recruitmentenquiries@acme.com','careers@acme.com']);
+});
+
+test('the official Amazon jobs hostname can source an address on the mapped employer domain',async()=>{
+ const urls=[];
+ const posting='https://www.amazon.jobs/en/jobs/10000001/sde-intern';
+ const research=await fetchCompanyEmails('amazon.com',{
+  preferredUrl:posting,maxRequests:5,
+  fetchPage:async url=>{
+   urls.push(url);
+   if(url.endsWith('/robots.txt'))return {status:200,contentType:'text/plain',text:'User-agent: *\nAllow: /'};
+   return {status:200,contentType:'text/html',text:url===posting?'<p>For hiring questions email campus@amazon.com.</p>':''};
+  }
+ });
+ assert.ok(urls.includes('https://www.amazon.jobs/robots.txt'));
+ assert.ok(urls.includes(posting));
+ assert.deepEqual(research.emails.map(row=>row.email),['campus@amazon.com']);
+ assert.equal(research.emails[0].sourceUrl,posting);
 });

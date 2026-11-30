@@ -76,13 +76,13 @@ function companyDirectory({ companies, prospects, tasks, contacts, pending, now 
     const item=byName(task.company);
     if(task.region)item.regions.add(task.region);
     const { state, lastScannedAt, nextScanAt, lastError, lastFound, lastContactScanAt, lastContactAttemptAt,
-      nextContactScanAt, contactLastError, employerDomain, lastScanStatus, lastBoardCoverage } = task;
+      nextContactScanAt, contactLastError, employerDomain, lastScanStatus, lastBoardCoverage, lastContactTrigger } = task;
     const portalReview = task.portalReview?.note ? {
       note:task.portalReview.note, checkedAt:task.portalReview.checkedAt,
       evidenceUrl:sourceUrl(task.portalReview.evidenceUrl)?task.portalReview.evidenceUrl:null
     } : null;
     item.tasks.push({ id:String(task._id), portal:safePortal(task), portalReview, employerDomain, state, lastScannedAt,
-      nextScanAt, lastError, lastFound, lastScanStatus, lastBoardCoverage, lastContactScanAt, lastContactAttemptAt, nextContactScanAt, contactLastError });
+      nextScanAt, lastError, lastFound, lastScanStatus, lastBoardCoverage, lastContactScanAt, lastContactAttemptAt, nextContactScanAt, contactLastError, lastContactTrigger });
   }
   for (const [rows,field] of [[contacts,'contacts'],[pending,'pending']]) {
     for (const row of rows) {

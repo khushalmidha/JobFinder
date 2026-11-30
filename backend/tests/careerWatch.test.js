@@ -115,18 +115,75 @@ test('daily research reservations cannot regress an already newer UTC day',async
  config=await Config.findOne({userId:owner});assert.equal(config.requestsDay,'2030-01-03');assert.equal(config.requestsUsed,report.requestsUsed);assert.equal(report.newJobs,1);
 });
 
-test('weekly contact refresh uses employer domain and expired leases cannot finalize a task',async()=>{
- const task=await seed();await Task.updateOne({_id:task._id},{$set:{employerDomain:'fixture.example'}});
- let calls=0;const contactDiscover=async args=>{calls++;assert.deepEqual(args.domains,['fixture.example']);assert.equal(args.dryRun,false);assert.equal(args.maxRequests,5);return {companies:[]};};
- await service.runCareerWatchOnce({userId:owner,dryRun:false,fetchPage:fixture,contactDiscover});
- await Task.updateOne({_id:task._id},{$set:{nextScanAt:new Date(0)}});
- await service.runCareerWatchOnce({userId:owner,dryRun:false,fetchPage:fixture,contactDiscover});assert.equal(calls,1);
- await Task.updateOne({_id:task._id},{$set:{nextScanAt:new Date(0)},$unset:{lastContactScanAt:1}});
+test('an expired contact lease leaves the refresh due for another worker',async()=>{
+ const task=await seed();
+ await Task.updateOne({_id:task._id},{$set:{employerDomain:'fixture.example'}});
+ const config=await Config.findOne({userId:owner}).lean();
  let current=new Date('2031-01-01T00:00:00Z');
- const report=await service.runCareerWatchOnce({userId:owner,dryRun:false,fetchPage:fixture,clock:()=>current,contactDiscover:async()=>{current=new Date(+current+121000);return {companies:[]};}});
- assert.equal(report.status,'lease_lost');assert.equal((await Task.findById(task._id)).state,'running');
+ const result=await service.scanDueContacts(config,{
+  clock:()=>current,budgetFor:async()=>({remaining:8}),discover:async()=>{
+   current=new Date(+current+121000);return {companies:[{status:'complete'}]};
+  }
+ });
+ assert.equal(result.status,'lease_lost');
+ assert.equal((await Task.findById(task._id)).lastContactScanAt,undefined);
+ const retry=await service.scanDueContacts(config,{
+  clock:()=>current,budgetFor:async()=>({remaining:8}),discover:async()=>({companies:[{status:'complete'}]})
+ });
+ assert.equal(retry.status,'complete');
 });
 
+test('a matching job queues one fresh contact scan, with retry and material-change dedupe',async()=>{
+ const task=await seed();
+ const start=new Date('2031-01-01T00:00:00Z');
+ let current=start, calls=0, city='Bengaluru', copy='';
+ const url='https://fixture.example/jobs/graduate';
+ await Task.updateOne({_id:task._id},{$set:{employerDomain:'fixture.example',region:'India',
+  lastContactScanAt:start,nextContactScanAt:new Date(+start+7*86400000)}});
+ const postingTask=await Task.create({
+  userId:owner,company:task.company,domain:task.domain,careersUrl:url,region:'India'
+ });
+ const config=await Config.findOne({userId:owner}).lean();
+ const fetchPage=async address=>address.endsWith('robots.txt')?fixture(address):{
+  status:200,text:'<script type="application/ld+json">'+JSON.stringify({
+   '@type':'JobPosting',title:'Graduate Software Engineer',employmentType:'FULL_TIME',
+   description:'2027 graduates. New graduate role, no prior work experience. '+copy,
+   url,jobLocation:{address:{addressLocality:city,addressCountry:'IN'}}
+  })+'</script>'
+ };
+ const watch=async dryRun=>{
+  await Task.updateOne({_id:postingTask._id},{$set:{nextScanAt:new Date(0)}});
+  await service.runCareerWatchOnce({userId:owner,taskId:postingTask._id,dryRun,fetchPage,clock:()=>current});
+ };
+ const scan=(outcome='complete')=>service.scanDueContacts(config,{
+  taskId:task._id,clock:()=>current,budgetFor:async()=>({remaining:8}),
+  discover:async args=>{
+   calls++;
+   assert.equal(args.companyContext.careersUrl,url);
+   assert.equal(args.preferFreshSource,true);
+   return {companies:[{status:outcome}]};
+  }
+ });
+ await watch(true);
+ assert.equal(await Job.countDocuments({userId:owner}),0);
+ await watch(false);
+ assert.ok((await Job.findOne({userId:owner})).contactResearch.pendingAt);
+ assert.equal((await scan('source_unavailable')).status,'incomplete');
+ assert.equal((await scan()).status,'not_due');
+ current=new Date(+start+service.INTERVAL_MS);
+ const outcomes=await Promise.all([scan(),scan()]);
+ assert.deepEqual(outcomes.map(row=>row.status).sort(),['complete','not_due']);
+ assert.equal((await Job.findOne({userId:owner})).contactResearch.pendingAt,undefined);
+ assert.equal((await Task.findById(task._id)).lastContactTrigger.title,'Graduate Software Engineer');
+ copy='All candidates receive the same benefits.';
+ await watch(false);
+ assert.equal((await scan()).status,'not_due');
+ city='Hyderabad';
+ await watch(false);
+ assert.equal((await scan()).status,'complete');
+ assert.equal(calls,3);
+ assert.equal(await Job.countDocuments({userId:owner}),1);
+});
 
 test('India focus prioritizes Indian company scans and alerts only for evidenced Indian locations',async()=>{
  await seed();await Task.updateOne({userId:owner},{$set:{region:'India',regionPriority:1}});

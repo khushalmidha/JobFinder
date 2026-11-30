@@ -30,6 +30,8 @@ function sameBoard(value, expected) {
     (actual.host === expected.host || expected.endpoint.type === 'greenhouse');
 }
 function isEmployerPage(host, domain) {
+  // Amazon's official careers site has a separate registered domain.
+  if (domain === 'amazon.com' && ['amazon.jobs','www.amazon.jobs'].includes(host)) return true;
   if (host === domain || host === 'www.' + domain) return true;
   return host.endsWith('.' + domain) &&
     /^(?:careers|jobs|talent|people|recruit(?:ing|ment)?|campus)$/.test(host.slice(0, -(domain.length + 1)));

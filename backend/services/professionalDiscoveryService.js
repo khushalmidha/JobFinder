@@ -4,7 +4,7 @@ const Lead=require('../models/ProfessionalLead'),Suppression=require('../models/
 const {fetchCompanyEmails,normalizeDomain,allowedDiscoveryDomain}=require('./publicEmailDiscovery');
 const {reserveResearch,policyFor,releaseUnusedRequests}=require('./researchBudgetService');
 const {verifyAtsEvidence,isEmployerPage}=require('./publishedAtsContacts');
-async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyContext=null,saveToContacts=false,allowPublicUnverified=false,discover=fetchCompanyEmails,reserve=reserveResearch}={}){
+async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyContext=null,saveToContacts=false,allowPublicUnverified=false,preferFreshSource=false,discover=fetchCompanyEmails,reserve=reserveResearch}={}){
   if(!mongoose.isValidObjectId(userId))throw Error('Owned discovery login required');
   if(!Array.isArray(domains)||!domains.length||domains.length>100||domains.some(d=>typeof d!=='string'||!allowedDiscoveryDomain(normalizeDomain(d))))throw Error('Provide 1 to 100 employer domains');
   if(typeof dryRun!=='boolean'||!Number.isInteger(maxRequests)||maxRequests<1||maxRequests>500)throw Error('Use boolean dryRun and 1 to 500 total requests');
@@ -22,7 +22,7 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
     if(remaining<2){report.companies.push({domain,requestsUsed:0,emailsFound:0,status:'budget_exhausted'});continue;}
     const allowance=Math.min(20,remaining,Math.max(2,Math.floor(remaining/(selected.length-index))));
     const repository=require('./corporateRepositoryDiscovery'),repoSource=repository.sourceFor(domain),withRepository=!!repoSource&&allowance>=3&&discover===fetchCompanyEmails;
-    const result=await discover(domain,{preferredUrl:companyContext?.careersUrl,maxRequests:allowance-(withRepository?1:0),maxRuntimeSeconds:policy?.maxRuntimeSeconds||30,shouldStop:async()=>process.env.RESEARCH_STOP==='true'||(await policyFor(userId)).stopped});
+    const result=await discover(domain,{preferredUrl:companyContext?.careersUrl,preferFreshSource,maxRequests:allowance-(withRepository?1:0),maxRuntimeSeconds:policy?.maxRuntimeSeconds||30,shouldStop:async()=>process.env.RESEARCH_STOP==='true'||(await policyFor(userId)).stopped});
     if(withRepository&&process.env.RESEARCH_STOP!=='true'&&!(await policyFor(userId)).stopped){const extra=await repository.discoverCorporateRepository(domain);result.emails=[...(result.emails||[]),...extra.emails];result.requestsUsed=(result.requestsUsed||0)+extra.requestsUsed;}
     report.requestsUsed+=result.requestsUsed||0;let count=0;
     for (const person of result.people || []) {
