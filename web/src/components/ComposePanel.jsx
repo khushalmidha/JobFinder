@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import SenderFallbackPicker from './SenderFallbackPicker';
+import OutreachBodyEditor from './OutreachBodyEditor';
 import { X, Send, Mail, FileText, CheckCircle2, AlertCircle, ChevronDown, ChevronLeft, ChevronRight, Star, Sparkles, Settings as SettingsIcon, ShieldCheck, AlertTriangle } from 'lucide-react';
 
 function renderBody(body, ranges = []) {
@@ -36,37 +37,6 @@ const ComposePanel = ({ selectedIds, jobLinkOverride, roleOverride, onClose, onS
 
   const [subjectOverride, setSubjectOverride] = useState('');
   const [bodyOverride, setBodyOverride] = useState('');
-  const bodyEditor = useRef(null);
-  const nextSelection = useRef(null);
-  useLayoutEffect(() => {
-    const editor = bodyEditor.current;
-    if (!editor || !nextSelection.current) return;
-    const [start, end] = nextSelection.current;
-    nextSelection.current = null;
-    editor.focus();
-    editor.setSelectionRange(start, end);
-  }, [bodyOverride]);
-
-  function formatBody(marker, placeholder) {
-    const editor = bodyEditor.current;
-    if (!editor) return;
-    const { selectionStart: start, selectionEnd: end } = editor;
-    const selection = bodyOverride.slice(start, end);
-    const isWrapped = start >= 2 && selection && bodyOverride.slice(start - 2, start) === marker &&
-      bodyOverride.slice(end, end + 2) === marker;
-    const from = isWrapped ? start - 2 : start;
-    const to = isWrapped ? end + 2 : end;
-    const content = isWrapped ? selection : (selection || placeholder)
-      .replace(/[^\r\n]+/g, line => line.trim() ? marker + line + marker : line);
-    const caret = isWrapped || selection.includes('\n') ? from : from + 2;
-    const length = isWrapped || selection.includes('\n') ? content.length : content.length - 4;
-    const updated = bodyOverride.slice(0, from) + content + bodyOverride.slice(to);
-    if (updated === bodyOverride) return;
-    nextSelection.current = [caret, caret + Math.max(length, 0)];
-    setBodyOverride(updated);
-    setPreviewData(null);
-    setApprovalChecked(false);
-  }
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [deliveryMode, setDeliveryMode] = useState('immediate');
@@ -490,16 +460,11 @@ const ComposePanel = ({ selectedIds, jobLinkOverride, roleOverride, onClose, onS
                   Supports Handlebars placeholders
                 </span>
               </div>
-              <div className="mb-2 flex gap-2" role="group" aria-label="Email body formatting">
-                <button type="button" onClick={() => formatBody('**', 'bold text')} className="rounded border border-zinc-700 px-2.5 py-1 text-xs font-bold text-zinc-200 hover:border-yellow-400">Bold</button>
-                <button type="button" onClick={() => formatBody('==', 'highlighted text')} className="rounded border border-zinc-700 px-2.5 py-1 text-xs text-yellow-300 hover:border-yellow-400">Highlight</button>
-              </div>
-              <textarea
+              <OutreachBodyEditor
                 id="compose-email-body"
-                ref={bodyEditor}
                 value={bodyOverride}
-                onChange={e => {
-                  setBodyOverride(e.target.value);
+                onChange={value => {
+                  setBodyOverride(value);
                   setPreviewData(null);
                   setApprovalChecked(false);
                 }}

@@ -199,14 +199,18 @@ test('Chromium ComposePanel E2E: recipients, exclusions, sender, flags, re-previ
     const bodyTextarea = page.locator('textarea[placeholder*="Greetings"]');
     await bodyTextarea.fill('Hello {{hrName}},\n\nI am applying for {{role}} at {{companyName}}.\nApplicant: {{userName}}\nCollege: {{college}}\nResume: {{resumeLink}}');
 
+    const formatting=page.getByRole('group',{name:'Selected text formatting'});
+    assert.equal(await formatting.count(),0);
     const originalBody=await bodyTextarea.inputValue();
     await bodyTextarea.fill(originalBody+'\nSkills: Java and Redis.\nResult: Top 50.');
     for (const [button, phrase] of [['Bold','Java and Redis'],['Highlight','Top 50']]) {
       await bodyTextarea.evaluate((editor,value)=>{
         const start=editor.value.indexOf(value);
+        editor.focus();
         editor.setSelectionRange(start,start+value.length);
+        editor.dispatchEvent(new KeyboardEvent('keyup',{key:'Shift',bubbles:true}));
       },phrase);
-      await page.getByRole('button',{name:button,exact:true}).click();
+      await formatting.getByRole('button',{name:button,exact:true}).click();
     }
     assert.match(await bodyTextarea.inputValue(),/\*\*Java and Redis\*\*/);
     assert.match(await bodyTextarea.inputValue(),/==Top 50==/);
@@ -418,6 +422,23 @@ test('Chromium ComposePanel E2E: recipients, exclusions, sender, flags, re-previ
     assert.equal(approvedSchedule.snapshot.allowUnverifiedContacts,true);
     assert.equal(await require('../models/MailboxProof').countDocuments(),0);
     process.env.CONTACT_ADMISSION_ENABLED='false';
+
+    await page.goto(base+'/settings');
+    await page.getByRole('heading',{name:'Email Templates',exact:true}).waitFor();
+    const referralBody=page.getByLabel('Email Body',{exact:true});
+    await referralBody.fill('Referral message');
+    assert.equal(await formatting.count(),0);
+    await referralBody.press('Control+a');
+    await formatting.getByRole('button',{name:'Bold',exact:true}).click();
+    assert.equal(await referralBody.inputValue(),'**Referral message**');
+    await formatting.getByRole('button',{name:'Bold',exact:true}).click();
+    assert.equal(await referralBody.inputValue(),'Referral message');
+    await formatting.getByRole('button',{name:'Bold',exact:true}).click();
+    await page.getByRole('button',{name:'Save Settings',exact:true}).click();
+    await page.getByText('Settings saved successfully!',{exact:true}).waitFor();
+    await page.reload();
+    await referralBody.waitFor();
+    assert.equal(await referralBody.inputValue(),'**Referral message**');
 
     // 7. Verify zero outbound provider calls
     const logs = await MailLog.countDocuments({ userId: ownerId });

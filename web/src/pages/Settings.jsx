@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../services/api';
 import AccountEmailVerification from '../components/AccountEmailVerification';
+import OutreachBodyEditor from '../components/OutreachBodyEditor';
 import { 
   Save, User, Key, Mail, FileText, CheckCircle, Plus, Trash2, 
   Copy, Star, AlertCircle, RefreshCw, Check, ExternalLink, ShieldCheck, 
@@ -840,12 +841,14 @@ const Settings = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
+                <label htmlFor="referral-template-body" className="block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1">
                   Email Body
                 </label>
-                <textarea
+                <OutreachBodyEditor
+                  key={currentTemplate._id}
+                  id="referral-template-body"
                   value={currentTemplate.body || ''}
-                  onChange={(e) => handleTemplateChange('body', e.target.value)}
+                  onChange={value => handleTemplateChange('body', value)}
                   rows={10}
                   className="w-full bg-zinc-900 border border-zinc-700 text-zinc-100 rounded-lg p-3 text-sm focus:ring-2 focus:ring-yellow-500 outline-none font-mono resize-y leading-relaxed"
                 />
