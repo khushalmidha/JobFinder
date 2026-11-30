@@ -140,6 +140,9 @@ test('a matching job queues one fresh contact scan, with retry and material-chan
  const url='https://fixture.example/jobs/graduate';
  await Task.updateOne({_id:task._id},{$set:{employerDomain:'fixture.example',region:'India',
   lastContactScanAt:start,nextContactScanAt:new Date(+start+7*86400000)}});
+ const postingTask=await Task.create({
+  userId:owner,company:task.company,domain:task.domain,careersUrl:url,region:'India'
+ });
  const config=await Config.findOne({userId:owner}).lean();
  const fetchPage=async address=>address.endsWith('robots.txt')?fixture(address):{
   status:200,text:'<script type="application/ld+json">'+JSON.stringify({
@@ -149,8 +152,8 @@ test('a matching job queues one fresh contact scan, with retry and material-chan
   })+'</script>'
  };
  const watch=async dryRun=>{
-  await Task.updateOne({_id:task._id},{$set:{nextScanAt:new Date(0)}});
-  await service.runCareerWatchOnce({userId:owner,dryRun,fetchPage,clock:()=>current});
+  await Task.updateOne({_id:postingTask._id},{$set:{nextScanAt:new Date(0)}});
+  await service.runCareerWatchOnce({userId:owner,taskId:postingTask._id,dryRun,fetchPage,clock:()=>current});
  };
  const scan=(outcome='complete')=>service.scanDueContacts(config,{
   taskId:task._id,clock:()=>current,budgetFor:async()=>({remaining:8}),

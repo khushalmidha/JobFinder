@@ -373,6 +373,18 @@ const pendingJobContacts = (userId, now) => ({
   {$or:[{validThrough:null},{validThrough:{$gt:now}}]}
  ]
 });
+async function contactTaskForPosting(task) {
+ const scope = {userId:task.userId,company:task.company,portalStatus:'mapped'};
+ let employerDomain=task.employerDomain;
+ if (!employerDomain) {
+  // Individual posting watches can reuse the owning account's verified company
+  // mapping for the same portal host, as long as it resolves to a single domain.
+  const domains=await Task.distinct('employerDomain',{...scope,domain:task.domain,employerDomain:{$nin:[null,'']}});
+  if (domains.length!==1) return null;
+  [employerDomain]=domains;
+ }
+ return Task.findOne({...scope,employerDomain}).sort({regionPriority:-1,_id:1}).select('_id employerDomain').lean();
+}
 async function queueJobContactRefresh(job, taskId, employerDomain, now) {
  // Ignore layout/boilerplate churn and application URL tracking parameters.
  const normalize = value => clean(value).toLowerCase();
@@ -436,12 +448,9 @@ async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests
    const updated=await saveCareerJob(userId,{...row,...(row.sourceType==='official_amazon'?{closedAt:null}:{}),description:row.description.slice(0,20000),company:task.company,domain:task.domain,companyRegion:task.region,locationRegion:region,locationPriority,lastSeenAt:clock(),salaryStatus:'unverified'},clock());
    if(updated && (!updated.validThrough || updated.validThrough > clock()) && (row.eligibility==='eligible'||row.profileMatch)&&(region==='India'||row.remoteEligibility==='india')){
     const note=await Notification.updateOne({userId,jobId:updated._id},{$setOnInsert:{title:row.title,company:task.company,url:row.url}},{upsert:true});result.newJobs+=note.upsertedCount||0;
-    if (updated.profileMatch && !updated.closedAt && !updated.appliedAt && task.employerDomain && config.discoverContacts!==false) {
-     if (!contactTask) {
-      contactTask=await Task.findOne({userId,company:task.company,employerDomain:task.employerDomain,portalStatus:'mapped'})
-       .sort({regionPriority:-1,_id:1}).select('_id').lean();
-     }
-     if (contactTask) await queueJobContactRefresh(updated,contactTask._id,task.employerDomain,clock());
+    if (updated.profileMatch && !updated.closedAt && !updated.appliedAt && config.discoverContacts!==false) {
+     if (contactTask === undefined) contactTask=await contactTaskForPosting(task);
+     if (contactTask) await queueJobContactRefresh(updated,contactTask._id,contactTask.employerDomain,clock());
     }
    }
   }
