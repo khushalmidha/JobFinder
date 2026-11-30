@@ -75,9 +75,13 @@ function reviewedGreenhousePortal(address) {
  const token = REVIEWED_GREENHOUSE_PORTALS.get(key);
  return token ? greenhouseBoard(token) : null;
 }
-function atsEndpoint(url){
+function atsEndpoint(url,{includeGreenhouseContent=true}={}){
  const u=new URL(url),parts=u.pathname.split('/').filter(Boolean),token=parts[0];if(!token||!/^[-a-z0-9_]+$/i.test(token))return null;
- if(['boards.greenhouse.io','job-boards.greenhouse.io'].includes(u.hostname))return greenhouseBoard(token);
+ if(['boards.greenhouse.io','job-boards.greenhouse.io'].includes(u.hostname)){
+  const board=greenhouseBoard(token);
+  if (includeGreenhouseContent) board.url+='?content=true';
+  return board;
+ }
  if(['jobs.lever.co','jobs.eu.lever.co'].includes(u.hostname))return {type:'lever',url:'https://'+(u.hostname==='jobs.eu.lever.co'?'api.eu.lever.co':'api.lever.co')+'/v0/postings/'+token+'?mode=json'};
  if(u.hostname==='jobs.ashbyhq.com')return {type:'ashby',url:'https://api.ashbyhq.com/posting-api/job-board/'+token};
  return null;
@@ -194,6 +198,7 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
  if(task.portalStatus==='needs_portal_mapping')return {jobs:[],requestsUsed:0,errors:['Official careers portal mapping required'],status:'needs_portal_mapping',unsupported:true};
  const initial=publicUrl(task.careersUrl||'https://'+task.domain+'/');if(!initial)return {jobs:[],requestsUsed:0,errors:['Invalid careers URL'],status:'unsupported'};
  const root=new URL(initial).hostname;
+ const boardEndpoint = address => atsEndpoint(address,{includeGreenhouseContent:false});
  const raw=async url=>{if(await shouldStop()||requestsUsed>=maxRequests||Date.now()-start>=maxRuntimeSeconds*1000)throw Error('Request/runtime budget or stop reached');requestsUsed++;if(delayMs)await new Promise(r=>setTimeout(r,delayMs));return fetchPage(url,{timeout:Math.min(5000,Math.max(1,maxRuntimeSeconds*1000-(Date.now()-start))),maxBytes:1500000,accept:new URL(url).hostname==='boards-api.greenhouse.io'&&!url.endsWith('/robots.txt')?'application/json':'text/html,text/plain'});};
  const get=async(url,{api=false}={})=>{
   const u=new URL(url);let permission=robots.get(u.origin);
@@ -209,7 +214,7 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
   }
   return raw(url);
  };
- const directBoard = reviewedGreenhousePortal(initial) || atsEndpoint(initial);
+ const directBoard = reviewedGreenhousePortal(initial) || boardEndpoint(initial);
  const queue = directBoard?.type === 'greenhouse' ? [directBoard] : [{url:initial}];
  const recordJob = job => {
   const classified={...job,...classifyRole(job.title,job.description)};
@@ -257,7 +262,7 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
   seen.add(item.url);
   try{
    const response=await get(item.url,{api:!!item.type});
-   if([301,302,303,307,308].includes(response.status)){const next=publicUrl(response.location,item.url);const host=next?new URL(next).hostname:'';if(next&&(item.redirects||0)<2&&(host.replace(/^www\./,'')===root.replace(/^www\./,'')||atsEndpoint(next))){queue.unshift({url:next,redirects:(item.redirects||0)+1});}else errors.push('Unsupported redirect target');continue;}
+   if([301,302,303,307,308].includes(response.status)){const next=publicUrl(response.location,item.url);const host=next?new URL(next).hostname:'';if(next&&(item.redirects||0)<2&&(host.replace(/^www\./,'')===root.replace(/^www\./,'')||boardEndpoint(next))){queue.unshift({url:next,redirects:(item.redirects||0)+1});}else errors.push('Unsupported redirect target');continue;}
    if(item.url===initial&&amazonPostingId(initial)&&[404,410].includes(response.status))closedPostingUrls.push(initial);
    if(response.status!==200){
     errors.push('HTTP '+response.status+' at '+item.url);
@@ -283,10 +288,10 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
    for(const job of parseJobs(response,item.url,item.type)) recordJob(job);
    if(item.type)continue;
    for(const link of links(response.text,item.url)){
-    const endpoint=atsEndpoint(link);if(endpoint){queue.push(endpoint);continue;}
+    const endpoint=boardEndpoint(link);if(endpoint){queue.push(endpoint);continue;}
     const u=new URL(link);if(u.hostname===root&&/career|jobs?|openings|vacanc|position/i.test(u.pathname)&&!seen.has(link))queue.push({url:link});
    }
-   const direct=atsEndpoint(item.url);if(direct)queue.unshift(direct);
+   const direct=boardEndpoint(item.url);if(direct)queue.unshift(direct);
   }catch(error){errors.push(error.message);}
  }
  const boards = [...greenhouseScans.values()];
