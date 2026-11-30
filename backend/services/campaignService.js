@@ -3,6 +3,7 @@ const mongoose=require('mongoose');
 const User=require('../models/User'), Contact=require('../models/Contact'), Company=require('../models/Company');
 const Campaign=require('../models/OutreachCampaign'), Dispatch=require('../models/OutreachDispatch'), MailLog=require('../models/MailLog'), DeliveryLedger=require('../models/DeliveryLedger');
 const {contactBlockReason}=require('./outreachResearchService');
+const {INLINE_FORMAT}=require('./outreachFormatting');
 const DeliveryEventReceipt=require('../models/DeliveryEventReceipt');
 const hardBounceEvidence={state:'completed',outcome:'confirmed_recipient_failure'};
 const {qualifyCompany}=require('./salaryEvidenceService');
@@ -149,6 +150,7 @@ async function previewCampaign(userId,input,now=new Date(),{excludeCampaignId}={
   if(input.allowUnverifiedContacts!==undefined&&typeof input.allowUnverifiedContacts!=='boolean')throw new Error('Choose whether to include unverified contacts explicitly');
   if(input.pauseOnDailyLimit!==undefined&&typeof input.pauseOnDailyLimit!=='boolean')throw new Error('Invalid daily-limit pause choice');
   if(input.pauseOnDailyLimit===true&&input.autoSwitchSenders===true)throw new Error('Choose automatic switching or pause at the daily limit');
+  if(input.bodyFormat!==undefined&&input.bodyFormat!==INLINE_FORMAT)throw new Error('Unsupported email body format');
   const policy=senderPolicy(user,input),maximum=senderCap(user)*(policy?.approvedSenders.length||1);
   const dailyLimit=input.dailyLimit??maximum,intervalSeconds=input.intervalSeconds??3;
   if(!Number.isInteger(dailyLimit)||dailyLimit<1||dailyLimit>maximum)throw new Error('Daily limit exceeds configured sender safety limit');
@@ -176,7 +178,7 @@ async function previewCampaign(userId,input,now=new Date(),{excludeCampaignId}={
       recipients.push({contactId:String(contact._id),recipientEmail:email,company:contact.company,subject:row.subject,body:row.body,overrideSalary:row.overrideSalary===true,...(input.allowUnverifiedContacts===true?{allowUnverifiedContact:true,mailboxStatus:trustedMailboxStatus(evidence.proofs.get(email),email),contactEvidenceStatus:contact.verificationStatus||'unknown',inferred:contact.inferenceFlag===true}:{}),...(input.allowPreviouslyContacted===true?{allowPreviouslyContacted:true,previouslyContacted:evidence.sentIds.has(String(contact._id))||evidence.sentEmails.has(email)||evidence.sentDispatchEmails.has(email)}:{})});
     }
   }
-  const snapshot={name:String(input.name||(isImmediate?'Immediate outreach':'Recruitment outreach')).trim().slice(0,120),senderId:sender.id,senderEmail:sender.email,senderName:sender.name,senderHost:sender.host,senderPort:sender.port,provider:sender.provider,timezone,localDateTime:input.localDateTime||null,startAtUtc:start.toISOString(),immediate:isImmediate,dailyLimit,intervalSeconds,recipients,...(policy||{}),...(input.pauseOnDailyLimit===true?{pauseOnDailyLimit:true}:{}),...(input.allowUnverifiedContacts===true?{allowUnverifiedContacts:true}:{}),...(input.allowPreviouslyContacted===true?{allowPreviouslyContacted:true}:{}),...(input.allowResend===true?{allowResend:true}:{})};
+  const snapshot={...(input.bodyFormat?{bodyFormat:input.bodyFormat}:{}),name:String(input.name||(isImmediate?'Immediate outreach':'Recruitment outreach')).trim().slice(0,120),senderId:sender.id,senderEmail:sender.email,senderName:sender.name,senderHost:sender.host,senderPort:sender.port,provider:sender.provider,timezone,localDateTime:input.localDateTime||null,startAtUtc:start.toISOString(),immediate:isImmediate,dailyLimit,intervalSeconds,recipients,...(policy||{}),...(input.pauseOnDailyLimit===true?{pauseOnDailyLimit:true}:{}),...(input.allowUnverifiedContacts===true?{allowUnverifiedContacts:true}:{}),...(input.allowPreviouslyContacted===true?{allowPreviouslyContacted:true}:{}),...(input.allowResend===true?{allowResend:true}:{})};
   return {snapshot,digest:digest(snapshot),blocked,startAtUtc:start.toISOString(),immediate:isImmediate,estimatedMinutes:Math.max(0,recipients.length-1)*intervalSeconds/60,minimumDays:Math.ceil(recipients.length/dailyLimit),costEstimate:'INR 0 additional infrastructure/API credits; existing SMTP provider terms apply',quotaDay:'UTC'};
 }
 async function saveCampaign(userId,input,existingId,now=new Date()) {
@@ -195,7 +197,7 @@ async function approveCampaign(userId,id,approvedDigest,now=new Date(),{approveU
   if(campaign.snapshot.allowPreviouslyContacted===true&&approvePreviouslyContacted!==true)throw new Error('Explicit approval to resend previously contacted recipients required');
   const check=await previewCampaign(userId,{...campaign.snapshot,recipients:campaign.snapshot.recipients},now,{excludeCampaignId:campaign._id});
   if(check.blocked.length||check.digest!==approvedDigest)throw new Error('Sender, recipient or evidence changed; edit and preview again');
-  const rows=campaign.snapshot.recipients.map(r=>({campaignId:campaign._id,userId,contactId:r.contactId,revision:campaign.revision,recipientEmail:r.recipientEmail,subject:r.subject,body:r.body,senderEmail:campaign.snapshot.senderEmail,approvedDigest,scheduledAtUtc:campaign.startAtUtc,providerIdempotencyKey:digest({campaignId:String(campaign._id),recipient:r.recipientEmail,revision:campaign.revision})}));
+  const rows=campaign.snapshot.recipients.map(r=>({campaignId:campaign._id,userId,contactId:r.contactId,revision:campaign.revision,recipientEmail:r.recipientEmail,subject:r.subject,body:r.body,...(campaign.snapshot.bodyFormat?{bodyFormat:campaign.snapshot.bodyFormat}:{}),senderEmail:campaign.snapshot.senderEmail,approvedDigest,scheduledAtUtc:campaign.startAtUtc,providerIdempotencyKey:digest({campaignId:String(campaign._id),recipient:r.recipientEmail,revision:campaign.revision})}));
   // Upsert dispatches first. They remain inert until the campaign CAS succeeds.
   await Dispatch.bulkWrite(rows.map(r=>({updateOne:{filter:{campaignId:r.campaignId,recipientEmail:r.recipientEmail,revision:r.revision},update:{$setOnInsert:r},upsert:true}})));
   const nextAt = campaign.snapshot.immediate ? now : campaign.startAtUtc;

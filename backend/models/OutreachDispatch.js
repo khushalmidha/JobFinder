@@ -4,7 +4,7 @@ const schema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, required: true },
   contactId: { type: mongoose.Schema.Types.ObjectId, required: true },
   revision: { type: Number, required: true },
-  recipientEmail: { type: String, required: true }, subject: String, body: String,
+  recipientEmail: { type: String, required: true }, subject: String, body: String, bodyFormat: String,
   senderEmail: String, senderId: String, senderName: String, approvedSenderEmail: String, approvedDigest: String,
   scheduledAtUtc: Date,
   status: { type: String, enum: ['queued','sending','sent','failed','unknown_outcome','suppressed','cancelled'], default: 'queued' },

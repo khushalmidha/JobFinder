@@ -2,6 +2,7 @@ const dns=require('node:dns').promises;
 const nodemailer=require('nodemailer');
 const {isPublicIP}=require('./safePublicFetch');
 const {normalizeEmail}=require('./campaignService');
+const {formatOutreachBody}=require('./outreachFormatting');
 async function sendScheduledMessage(sender,dispatch) {
   // Called only beyond the persisted send boundary and both feature gates.
   if(process.env.OUTREACH_SENDING_ENABLED!=='true'||process.env.OUTREACH_WORKER_ENABLED!=='true')throw new Error('Real scheduled sending disabled');
@@ -14,7 +15,7 @@ async function sendScheduledMessage(sender,dispatch) {
     connectionTimeout:10000,greetingTimeout:10000,socketTimeout:20000,
     lookup:(_host,options,callback)=>callback(null,options?.all?[{address,family:4}]:address,options?.all?undefined:4)});
   try{
-    const info=await transport.sendMail({from:{name:sender.name,address:sender.email},to:dispatch.recipientEmail,subject:dispatch.subject,text:dispatch.body,
+    const info=await transport.sendMail({from:{name:sender.name,address:sender.email},to:dispatch.recipientEmail,subject:dispatch.subject,...formatOutreachBody(dispatch.body,dispatch.bodyFormat),
       messageId:`<${dispatch.providerIdempotencyKey}@jobfinder.invalid>`,disableFileAccess:true,disableUrlAccess:true});
     if(!info.accepted?.some(a=>normalizeEmail(a)===dispatch.recipientEmail))throw new Error('Provider did not confirm recipient acceptance');
     return {providerMessageId:info.messageId};

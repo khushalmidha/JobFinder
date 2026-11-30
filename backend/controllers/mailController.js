@@ -176,7 +176,7 @@ exports.previewImmediate = async (req, res) => {
     const campaignInput = {
       name: name || (immediate ? 'Immediate batch outreach' : 'Scheduled batch outreach'),
       senderId: sender.id,
-      immediate, timezone, localDateTime,
+      immediate, timezone, localDateTime, bodyFormat:req.body.bodyFormat,
       autoSwitchSenders: req.body.autoSwitchSenders, fallbackSenderIds: req.body.fallbackSenderIds, pauseOnDailyLimit:req.body.pauseOnDailyLimit, allowUnverifiedContacts:req.body.allowUnverifiedContacts, allowPreviouslyContacted:req.body.allowPreviouslyContacted,
       dailyLimit,
       intervalSeconds: effectiveInterval,
@@ -194,10 +194,15 @@ exports.previewImmediate = async (req, res) => {
     const usage=await require('../services/senderQuotaService').dailyUsage({userId,emails:approvedSenders.map(s=>s.email),now});
     const senderQuota=approvedSenders.map(s=>({...s,usedToday:usage.senders[require('../services/senderQuotaService').senderQuotaKey(s.email)]||0,remainingToday:Math.max(0,s.dailyLimit-(usage.senders[require('../services/senderQuotaService').senderQuotaKey(s.email)]||0))}));
 
+    const snapshot=draft ? draft.snapshot : preview.snapshot;
+    const {formattingRanges}=require('../services/outreachFormatting');
+    const bodyFormatting=snapshot.bodyFormat ? Object.fromEntries(snapshot.recipients
+      .map(row=>[row.contactId,formattingRanges(row.body)]).filter(([,ranges])=>ranges.length)) : {};
     res.json({
+      bodyFormatting,
       campaignId: draft ? draft._id : null,
       digest: draft ? draft.digest : preview.digest,
-      snapshot: draft ? draft.snapshot : preview.snapshot,
+      snapshot,
       blocked: allBlocked, senderQuota, globalDailyLimit:campaignService.configuredLimit('OUTREACH_GLOBAL_MAX_DAILY',450,45000),
       eligibleCount: preview.snapshot.recipients.length,
       blockedCount: allBlocked.length,

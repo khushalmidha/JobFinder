@@ -199,6 +199,18 @@ test('Chromium ComposePanel E2E: recipients, exclusions, sender, flags, re-previ
     const bodyTextarea = page.locator('textarea[placeholder*="Greetings"]');
     await bodyTextarea.fill('Hello {{hrName}},\n\nI am applying for {{role}} at {{companyName}}.\nApplicant: {{userName}}\nCollege: {{college}}\nResume: {{resumeLink}}');
 
+    const originalBody=await bodyTextarea.inputValue();
+    await bodyTextarea.fill(originalBody+'\nSkills: Java and Redis.\nResult: Top 50.');
+    for (const [button, phrase] of [['Bold','Java and Redis'],['Highlight','Top 50']]) {
+      await bodyTextarea.evaluate((editor,value)=>{
+        const start=editor.value.indexOf(value);
+        editor.setSelectionRange(start,start+value.length);
+      },phrase);
+      await page.getByRole('button',{name:button,exact:true}).click();
+    }
+    assert.match(await bodyTextarea.inputValue(),/\*\*Java and Redis\*\*/);
+    assert.match(await bodyTextarea.inputValue(),/==Top 50==/);
+
     // Click "Review & Preview"
     await page.getByRole('button', { name: 'Review & Preview' }).click();
 
@@ -245,6 +257,8 @@ test('Chromium ComposePanel E2E: recipients, exclusions, sender, flags, re-previ
     // Inspect Recipient 1 message
     await modal.getByRole('button', { name: 'Inspect Message' }).first().click();
     await modal.getByText('Hello Alice Senior HR,').waitFor();
+    await modal.locator('pre strong').filter({hasText:'Java and Redis'}).waitFor();
+    await modal.locator('pre mark').filter({hasText:'Top 50'}).waitFor();
     await modal.getByText('Applicant: Candidate Browser Owner').first().waitFor();
     await modal.getByText('College: Tech University').first().waitFor();
 
@@ -312,6 +326,7 @@ test('Chromium ComposePanel E2E: recipients, exclusions, sender, flags, re-previ
     const dispatches = await Dispatch.find({ campaignId: scheduledCampaigns[0]._id });
     assert.equal(dispatches.length, 2, '2 dispatches queued in Mongo');
     assert.ok(dispatches.every(d => d.status === 'queued'), 'All dispatches queued');
+    assert.ok(dispatches.every(d => d.bodyFormat === 'inline-v1' && d.body.includes('**Java and Redis**')));
 
     // The same ColdMail composer also schedules a distinct recipient without opening a separate editor.
     await Contact.create({userId:ownerId,companyId:company._id,company:company.name,email:'carol.hr@alphatech.example',hrName:'Carol Recruiter',verificationStatus:'publicly_sourced',provenance:[{url:'https://alphatech.example/careers',provider:'fixture',observedAt:fixedDate}]});
