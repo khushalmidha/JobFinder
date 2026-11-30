@@ -34,7 +34,7 @@ async function fetchPublicPage(url, { timeout = 5000, maxBytes = 400000, accept 
         chunks.push(chunk);
       });
       response.on('error', reject);
-      response.on('end', () => resolve({ status: response.statusCode, contentType: response.headers['content-type'] || '', text: Buffer.concat(chunks).toString('utf8'),...(response.headers.location?{location:response.headers.location}:{}) }));
+      response.on('end', () => resolve({ status: response.statusCode, contentType: response.headers['content-type'] || '', text: Buffer.concat(chunks).toString('utf8'),...(response.headers.location?{location:response.headers.location}:{}),...(response.headers['retry-after']?{retryAfter:response.headers['retry-after']}:{}) }));
     });
     const timer = setTimeout(() => request.destroy(new Error('Request timeout')), Math.max(1, timeout - (Date.now() - started)));
     request.on('error', reject);

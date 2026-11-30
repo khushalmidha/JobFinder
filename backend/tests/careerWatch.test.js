@@ -280,3 +280,64 @@ test('Amazon exact posting requires a live application link and uses explicit gr
  assert.equal(service.matchesJuly2027Profile({...row,...service.classifyRole(row.title,row.description)}),true);
  assert.deepEqual(service.parseJobs({text:text.replace('10508052/apply','99/apply')},url),[]);
 });
+
+test('reviewed employer boards use bounded Greenhouse lists and preserve employer application links',async()=>{
+ const urls=[];
+ const listing='https://boards-api.greenhouse.io/v1/boards/netskope/jobs';
+ const apply='https://www.netskope.com/company/careers/open-positions/?gh_jid=7';
+ const rows=[
+  {id:7,title:'Software Engineer',absolute_url:apply,location:{name:'Bengaluru, India'}},
+  {id:8,title:'Software Engineer',absolute_url:'https://job-boards.greenhouse.io/netskope/jobs/8',location:{name:'London'}},
+  {id:9,title:'Senior Software Engineer',absolute_url:'https://job-boards.greenhouse.io/netskope/jobs/9',location:{name:'India'}}
+ ];
+ const report=await service.collectCompanyJobs({careersUrl:'https://www.netskope.com/Company/Careers',region:'India'},{fetchPage:async url=>{
+  urls.push(url);
+  if(url.endsWith('/robots.txt'))return {status:200,text:'User-agent: *\nAllow: /'};
+  if(url===listing)return {status:200,text:JSON.stringify({jobs:rows,meta:{total:rows.length}})};
+  assert.equal(url,listing+'/7');
+  return {status:200,text:JSON.stringify({id:7,content:'New graduate software engineer. 2027 graduates, no prior work experience.'})};
+ }});
+ assert.deepEqual(urls,['https://boards-api.greenhouse.io/robots.txt',listing,listing+'/7']);
+ assert.deepEqual(report.boardCoverage,{listed:3,india:2,details:1,remaining:0});
+ assert.deepEqual(report.completeBoards[0].keys,['greenhouse:netskope:7','greenhouse:netskope:8','greenhouse:netskope:9']);
+ assert.equal(report.jobs[0].applyUrl,apply);
+ assert.equal(report.jobs[0].requisitionKey,'greenhouse:netskope:7');
+ assert.equal(report.jobs[0].profileMatch,true);
+});
+
+test('partial Greenhouse scans persist their detail cursor and respect source Retry-After',async()=>{
+ const task=await seed();
+ const url='https://www.druva.com/why-druva/explore/careers';
+ await Task.updateOne({_id:task._id},{$set:{careersUrl:url,region:'India'}});
+ const listing='https://boards-api.greenhouse.io/v1/boards/druva/jobs';
+ const apply=id=>'https://www.druva.com/why-druva/explore/careers/jobs/'+id+'/?gh_jid='+id;
+ const existing=await Job.create({userId:owner,url:apply(41),appliedAt:new Date()});
+ const rows=[41,42,43].map(id=>({id,title:'Software Engineer',absolute_url:apply(id),location:{name:'Pune'}}));
+ const visited=[];
+ let rateLimited=false;
+ const fetchPage=async address=>{
+  if(address.endsWith('/robots.txt'))return {status:200,text:'Allow: /'};
+  if(address===listing)return {status:200,text:JSON.stringify({jobs:rows,meta:{total:rows.length}})};
+  const id=Number(address.split('/').at(-1));visited.push(id);
+  if(rateLimited)return {status:429,retryAfter:'43200',text:''};
+  return {status:200,text:JSON.stringify({id,content:'0-1 years experience'})};
+ };
+ await service.runCareerWatchOnce({userId:owner,dryRun:false,maxRequests:3,fetchPage});
+ let saved=await Task.findById(task._id);
+ assert.equal(saved.lastScanStatus,'partial');
+ assert.equal(saved.greenhouseDetailCursors.druva,41);
+ assert.equal((await Job.findById(existing._id)).requisitionKey,'greenhouse:druva:41');
+ assert.ok((await Job.findById(existing._id)).appliedAt);
+ await Task.updateOne({_id:task._id},{$set:{nextScanAt:new Date(0)}});
+ rateLimited=true;
+ await service.runCareerWatchOnce({userId:owner,dryRun:false,maxRequests:12,fetchPage});
+ saved=await Task.findById(task._id);
+ assert.deepEqual(visited,[41,42]);
+ assert.ok(+saved.nextScanAt-Date.now()>11*3600000);
+ rateLimited=false;
+ await Task.updateOne({_id:task._id},{$set:{nextScanAt:new Date(0)}});
+ await service.runCareerWatchOnce({userId:owner,dryRun:false,maxRequests:12,fetchPage});
+ assert.deepEqual(visited,[41,42,42,43,41]);
+ assert.equal(await Job.countDocuments({userId:owner}),3);
+ assert.equal((await Task.findById(task._id)).lastScanStatus,'ok');
+});
