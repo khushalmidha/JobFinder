@@ -168,3 +168,24 @@ test('authenticated DSN application is owner/message correlated, idempotent and 
   assert.equal(await Suppression.countDocuments({userId:user._id,email:contacts[0].email}),1);
   assert.equal((await MailLog.findOne({providerMessageId:'<owned-dsn@jobfinder.invalid>'})).status,'bounced');
 });
+
+test('historical confirmed hard bounce blocks preview and later dispatch without a suppression row', async () => {
+  const Receipt=require('../models/DeliveryEventReceipt');
+  const makeReceipt=(index,state,outcome,userId=user._id)=>Receipt.create({
+    eventId:'historical-fixture-'+index+'-'+state,digest:'fixture',userId,recipientEmail:contacts[index].email,
+    state,outcome,eventType:'permanent_failure',enhancedStatus:'5.1.1'
+  });
+  await makeReceipt(0,'completed','confirmed_recipient_failure');
+  await makeReceipt(5,'completed','inconclusive_no_suppression');
+  await makeReceipt(6,'completed','confirmed_recipient_failure',other._id);
+  const preview=await service.previewCampaign(user._id,input([0,5,6]),now);
+  assert.equal(preview.blocked[0].reason,'Previous campaign: confirmed hard bounce');
+  assert.equal(preview.snapshot.recipients.length,2);
+  const draft=await service.saveCampaign(user._id,input([6]),null,now);
+  await service.approveCampaign(user._id,draft._id,draft.digest,now,{approveUnverifiedContacts:true});
+  await makeReceipt(6,'processing','confirmed_recipient_failure');
+  await Receipt.updateOne({userId:user._id,eventId:'historical-fixture-6-processing'},{$set:{state:'completed'}});
+  const outcome=await runCampaignWorkerOnce({now,enabled:()=>true,send:async()=>assert.fail('Confirmed address must not send')});
+  assert.equal(outcome.status,'suppressed');
+  assert.equal(outcome.reason,'Previous campaign: confirmed hard bounce');
+});

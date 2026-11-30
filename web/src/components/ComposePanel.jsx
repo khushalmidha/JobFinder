@@ -16,8 +16,8 @@ const ComposePanel = ({ selectedIds, jobLinkOverride, roleOverride, onClose, onS
   const [senderCapacity, setSenderCapacity] = useState([]);
   const [capacityLoaded, setCapacityLoaded] = useState(false);
   const [perSenderLimit, setPerSenderLimit] = useState(450);
-  const [allowUnverifiedContacts,setAllowUnverifiedContacts]=useState(false);
-  const [overrideSalary,setOverrideSalary]=useState(false);
+  const [allowUnverifiedContacts,setAllowUnverifiedContacts]=useState(true);
+  const [overrideSalary,setOverrideSalary]=useState(true);
   const [allowPreviouslyContacted,setAllowPreviouslyContacted]=useState(true);
 
   const [subjectOverride, setSubjectOverride] = useState('');
@@ -361,7 +361,7 @@ const ComposePanel = ({ selectedIds, jobLinkOverride, roleOverride, onClose, onS
             <label className="flex items-start gap-2"><input type="checkbox" checked={allowPreviouslyContacted} onChange={event=>{setAllowPreviouslyContacted(event.target.checked);invalidateTiming();}} /><span>Include previously contacted recipients (send again)</span></label>
             <p className="text-xs text-zinc-400">Your selected recipients may receive another email after explicit approval. Addresses already queued elsewhere, uncertain deliveries, invalid contacts and blocks stay excluded.</p>
             <label className="flex items-start gap-2"><input type="checkbox" checked={allowUnverifiedContacts} onChange={event=>{setAllowUnverifiedContacts(event.target.checked);invalidateTiming();}} /><span>Include unverified contacts for this campaign</span></label>
-            <p className="text-xs text-zinc-400">Missing, domain-only, inferred and catch-all mailbox evidence stays labelled unverified. Your final approval must explicitly accept these recipients. Confirmed-invalid, blocked, opted-out, replied and already-contacted addresses remain excluded.</p>
+            <p className="text-xs text-zinc-400">Contacts with missing mailbox or recruiter-source evidence can be included. JobFinder checks prior bounce history and tracks each new send. Your final approval includes the labelled unverified contacts.</p>
             <label className="flex items-start gap-2"><input type="checkbox" checked={overrideSalary} onChange={event=>{setOverrideSalary(event.target.checked);invalidateTiming();}} /><span>Allow companies without verified salary evidence for this campaign</span></label>
             <p className="text-xs text-zinc-400">Separate research override: this does not classify an employer as offering a verified fixed base above ₹15 LPA.</p>
           </fieldset>

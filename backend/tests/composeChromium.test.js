@@ -206,6 +206,18 @@ test('Chromium ComposePanel E2E: recipients, exclusions, sender, flags, re-previ
     const modal = page.locator('div.z-60');
     await modal.waitFor();
 
+    await modal.getByText(/Unverified recipients: 3/).waitFor();
+    await modal.getByRole('button', { name: 'Back to Edit' }).click();
+    await modal.waitFor({ state: 'detached' });
+    const includeUnverified=page.getByLabel('Include unverified contacts for this campaign',{exact:true});
+    const allowSalary=page.getByLabel('Allow companies without verified salary evidence for this campaign',{exact:true});
+    assert.equal(await includeUnverified.isChecked(),true);
+    assert.equal(await allowSalary.isChecked(),true);
+    await includeUnverified.uncheck();
+    await allowSalary.uncheck();
+    await page.getByRole('button', { name: 'Review & Preview' }).click();
+    await modal.waitFor();
+
     // Verify Operational Flags & Cooldown Interval
     await modal.getByText('Immediate durable dispatch queue').waitFor();
     await modal.getByText('3s interval between sends').waitFor();
@@ -346,6 +358,8 @@ test('Chromium ComposePanel E2E: recipients, exclusions, sender, flags, re-previ
     await page.getByLabel('Select eve.unverified@alphatech.example',{exact:true}).check();
     await Contact.updateOne({_id:contact3Excluded._id},{$set:{deliverabilityStatus:'invalid',status:'bounced'}});
     await page.getByRole('button',{name:'Send (2)',exact:true}).click();
+    await includeUnverified.uncheck();
+    await allowSalary.uncheck();
     const recoveryDay=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
     await page.getByLabel('Schedule for later',{exact:true}).check();
     await page.getByLabel('Send date',{exact:true}).fill(recoveryDay);await page.getByLabel('Send time',{exact:true}).fill('09:00');await page.getByLabel('Schedule timezone',{exact:true}).selectOption('Asia/Kolkata');
@@ -385,7 +399,7 @@ test('Chromium ComposePanel E2E: recipients, exclusions, sender, flags, re-previ
     await modal.getByRole('button',{name:/Approve & Schedule/}).click();await modal.waitFor({state:'detached'});
     assert.equal((await Campaign.findById(unverifiedDraft._id)).state,'scheduled');
     assert.equal(await Campaign.countDocuments({userId:ownerId,state:'scheduled'}),3);
-    assert.equal((await Campaign.findById(scheduledCampaigns[0]._id)).snapshot.allowUnverifiedContacts,undefined);
+    assert.equal((await Campaign.findById(scheduledCampaigns[0]._id)).snapshot.allowUnverifiedContacts,true);
     assert.equal(await require('../models/MailboxProof').countDocuments(),0);
     process.env.CONTACT_ADMISSION_ENABLED='false';
 

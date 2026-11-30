@@ -3,6 +3,8 @@ const mongoose=require('mongoose');
 const User=require('../models/User'), Contact=require('../models/Contact'), Company=require('../models/Company');
 const Campaign=require('../models/OutreachCampaign'), Dispatch=require('../models/OutreachDispatch'), MailLog=require('../models/MailLog'), DeliveryLedger=require('../models/DeliveryLedger');
 const {contactBlockReason}=require('./outreachResearchService');
+const DeliveryEventReceipt=require('../models/DeliveryEventReceipt');
+const hardBounceEvidence={state:'completed',outcome:'confirmed_recipient_failure'};
 const {qualifyCompany}=require('./salaryEvidenceService');
 const RecipientSuppression=require('../models/RecipientSuppression');
 const {localTimeToUtc}=require('./campaignTimeService');
@@ -61,20 +63,22 @@ function trustedMailboxStatus(proof,email){
 async function previewEvidence(user,contacts,excludeCampaignId) {
   const ids=contacts.map(c=>c._id),emails=[...new Set(contacts.map(c=>normalizeEmail(c.email)))];
   const historyFilter={userId:user._id,status:{$in:['sent','delivered']},$or:[{contactId:{$in:ids}},{recipientEmail:{$in:emails}}]};
-  const [suppressions,same,companies,logs,ledger,dispatches,proofs]=await Promise.all([
-    RecipientSuppression.find({userId:user._id,email:{$in:emails}}).select('email').lean(),
+  const [suppressions,same,companies,logs,ledger,dispatches,proofs,bounces]=await Promise.all([
+    RecipientSuppression.find({userId:user._id,email:{$in:emails}}).select('email source').lean(),
     // Include all owned email spellings to retain case-insensitive duplicate suppression.
     Contact.find({userId:user._id}).select('email optOutAt suppressedAt deliverabilityStatus verificationStatus vendorStatus hygieneDisposition smtpConnectivity.domainStatus repliedAt status').lean(),
     Company.find({_id:{$in:contacts.filter(c=>c.companyId).map(c=>c.companyId)}}).lean(),
     MailLog.find(historyFilter).select('contactId recipientEmail').lean(),
     DeliveryLedger.find(historyFilter).select('contactId recipientEmail').lean(),
     Dispatch.find({userId:user._id,recipientEmail:{$in:emails},status:{$in:['queued','sending','sent','unknown_outcome']}}).select('recipientEmail status campaignId').lean(),
-    require('../models/MailboxProof').find({userId:user._id,email:{$in:emails}}).sort({checkedAt:-1,_id:-1}).lean()
+    require('../models/MailboxProof').find({userId:user._id,email:{$in:emails}}).sort({checkedAt:-1,_id:-1}).lean(),
+    DeliveryEventReceipt.distinct('recipientEmail',{userId:user._id,recipientEmail:{$in:emails},...hardBounceEvidence})
   ]);
   const latestProofs=new Map();for(const proof of proofs)if(!latestProofs.has(proof.email))latestProofs.set(proof.email,proof);
   return {
     proofs:latestProofs,
-    suppressed:new Set(suppressions.map(c=>c.email)),
+    suppressed:new Map(suppressions.map(c=>[c.email,c.source||'unknown'])),
+    hardBounces:new Set(bounces),
     blockedDuplicates:new Set(same.filter(c=>permanentContactReason(c)).map(c=>normalizeEmail(c.email))),
     companies:new Map(companies.map(c=>[String(c._id),c])),
     sentIds:new Set([...logs,...ledger].map(c=>String(c.contactId))),
@@ -88,7 +92,15 @@ async function previewEvidence(user,contacts,excludeCampaignId) {
 async function recipientReason(user,contact,row,now=new Date(),dispatchId,evidence,currentCampaignId,sendCheck) {
   if(!contact || String(contact.userId)!==String(user._id))return 'Owned contact not found';
   if(!validEmail(normalizeEmail(contact.email)))return 'Unsupported or invalid recipient syntax';
-  if(evidence?evidence.suppressed.has(normalizeEmail(contact.email)):await RecipientSuppression.exists({userId:user._id,email:normalizeEmail(contact.email)}))return 'Recipient has a persistent suppression record';
+  const address=normalizeEmail(contact.email);
+  const suppression=evidence?evidence.suppressed.get(address):
+    await RecipientSuppression.findOne({userId:user._id,email:address}).select('source').lean();
+  const suppressionSource=evidence?suppression:suppression?.source;
+  if(suppressionSource?.startsWith('authenticated_provider_'))return 'Previous campaign: confirmed hard bounce';
+  if(suppression)return 'Recipient has a persistent suppression record';
+  const historicalBounce=evidence?evidence.hardBounces.has(address):
+    await DeliveryEventReceipt.exists({userId:user._id,recipientEmail:address,...hardBounceEvidence});
+  if(historicalBounce)return 'Previous campaign: confirmed hard bounce';
   const hardBlock=permanentContactReason(contact);if(hardBlock)return hardBlock;
   const proof=evidence?evidence.proofs.get(normalizeEmail(contact.email)):await require('./contactAdmissionService').latestProof(user._id,contact.email);
   if(proof?.outcome==='invalid')return 'Trusted verifier reports invalid mailbox';

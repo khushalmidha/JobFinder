@@ -12,5 +12,6 @@ const schema = new mongoose.Schema({
   authentication: { source:String, signingDomain:String, signatureId:String, rawSha256:String, reportedAt:Date },
   outcome: String
 }, { timestamps: true });
+schema.index({ userId: 1, recipientEmail: 1, state: 1, outcome: 1 });
 // No TTL: old event identifiers must not become reusable.
 module.exports = mongoose.model('DeliveryEventReceipt', schema);
