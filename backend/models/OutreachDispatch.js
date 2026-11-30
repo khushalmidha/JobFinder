@@ -11,6 +11,7 @@ const schema = new mongoose.Schema({
   attempts: { type: Number, default: 0 },
   leaseToken: String, leaseUntil: Date,
   providerIdempotencyKey: String, providerMessageId: String,
+  mailboxStatusAtSend: String,
   startedAt: Date, finishedAt: Date, reason: String
 }, { timestamps: true });
 schema.index({ campaignId: 1, recipientEmail: 1, revision: 1 }, { unique: true });

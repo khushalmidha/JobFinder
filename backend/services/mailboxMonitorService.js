@@ -11,6 +11,9 @@ const { inspectHeaders, recordMailboxReply } = require('./mailboxReplyService');
 
 const MINUTE = 60000;
 const PERIOD = 15 * MINUTE;
+const SEND_SETTLE_MS = 10000;
+const MAILBOX_COOLDOWN_MS = 30000;
+const FAST_FOLLOWUP_MS = 120000;
 const MAX_DSN_SIZE = 2 * 1024 * 1024;
 const HEADERS = ['From', 'In-Reply-To', 'Content-Type', 'Auto-Submitted', 'X-Autoreply', 'X-Autorespond', 'List-Id', 'List-Unsubscribe', 'Precedence'];
 const FOLDERS = [['all', '\\All'], ['junk', '\\Junk'], ['trash', '\\Trash']];
@@ -113,7 +116,9 @@ async function scanAccount(user, group, { mailboxFactory = createMailbox, applyD
   }
   report.checkedAt = new Date();
   await Scan.updateOne({ ...key, leaseToken }, {
-    $set: { cursors, lastReport: report, nextAt: new Date(+report.checkedAt + (report.state === 'backfill' ? MINUTE : PERIOD)) },
+    $set: { cursors, lastReport: report,
+      ...(report.state === 'complete' && row.latestSendAt && +row.latestSendAt <= +now ? { checkedSendAt: row.latestSendAt } : {}),
+      nextAt: new Date(+report.checkedAt + (report.state === 'backfill' ? MINUTE : PERIOD)) },
     $unset: { leaseToken: '', leaseUntil: '' }
   });
   return report;
@@ -136,6 +141,18 @@ async function mailboxStatus(userId) {
   return { automatic: process.env.MAILBOX_MONITOR_ENABLED === 'true', accounts: user ? groupedSenders(user).map(group => scans.get(group.key) || { senderEmail: group.sender.email, state: 'not_started' }) : [] };
 }
 
+async function requestDeliveryCheck(userId, senderEmail, now = new Date()) {
+  if (process.env.MAILBOX_MONITOR_ENABLED !== 'true') return;
+  const key = { userId, accountKey: senderQuotaKey(senderEmail) };
+  const update = { $max: { latestSendAt: now } };
+  try {
+    await Scan.updateOne(key, { $setOnInsert: { ...key, nextAt: new Date(+now + SEND_SETTLE_MS) }, ...update }, { upsert: true });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    await Scan.updateOne(key, update);
+  }
+}
+
 function initMailboxMonitor() {
   if (process.env.MAILBOX_MONITOR_ENABLED !== 'true') return;
   let running = false;
@@ -144,7 +161,20 @@ function initMailboxMonitor() {
     running = true;
     try {
       const now = new Date();
-      const rows = await Scan.find({ nextAt: { $lte: now }, $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }] }).sort({ nextAt: 1 }).limit(10).lean();
+      const rows = await Scan.find({
+        $and: [
+          { $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }] },
+          { $or: [
+            { nextAt: { $lte: now } },
+            { 'lastReport.checkedAt': { $not: { $gt: new Date(+now - MAILBOX_COOLDOWN_MS) } },
+              $or: [
+                { latestSendAt: { $gt: new Date(+now - FAST_FOLLOWUP_MS) } },
+                { $expr: { $gt: ['$latestSendAt', { $ifNull: ['$checkedSendAt', new Date(0)] }] } }
+              ]
+            }
+          ] }
+        ]
+      }).sort({ nextAt: 1 }).limit(10).lean();
       for (const row of rows) {
         const user = await User.findById(row.userId).select('smtpConfig smtpConfigs');
         const group = user && groupedSenders(user).find(item => item.key === row.accountKey);
@@ -153,8 +183,8 @@ function initMailboxMonitor() {
       }
     } catch { console.error('Mailbox monitor sweep incomplete'); }
     finally { running = false; }
-  }, MINUTE);
+  }, SEND_SETTLE_MS);
   timer.unref();
 }
 
-module.exports = { scanOwnedMailboxes, mailboxStatus, initMailboxMonitor };
+module.exports = { scanOwnedMailboxes, mailboxStatus, initMailboxMonitor, requestDeliveryCheck };

@@ -7,7 +7,9 @@ const schema = new mongoose.Schema({
   lastReport: mongoose.Schema.Types.Mixed,
   leaseToken: String,
   leaseUntil: Date,
-  nextAt: Date
+  nextAt: Date,
+  latestSendAt: Date,
+  checkedSendAt: Date
 });
 schema.index({ userId: 1, accountKey: 1 }, { unique: true });
 schema.index({ nextAt: 1 });

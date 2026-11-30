@@ -81,7 +81,21 @@ test('worker rechecks trusted invalidity and suppression, then delivers only the
   await Proof.create({userId:user._id,email:first.recipientEmail,outcome:'invalid',provider:'hunter_verifier',checkedAt:now,expiresAt:new Date(+now+86400000)});
   let calls=0;const send=async(_sender,row)=>{calls++;assert.notEqual(row.recipientEmail,first.recipientEmail);return {providerMessageId:'synthetic-accepted'};};
   const skipped=await runCampaignWorkerOnce({now,enabled:()=>true,send});assert.equal(skipped.status,'suppressed');assert.match(skipped.reason,/invalid/);assert.equal(calls,0);
-  assert.equal((await runCampaignWorkerOnce({now:new Date(+now+180000),enabled:()=>true,send})).status,'sent');assert.equal(calls,1);
+  const previousMonitor=process.env.MAILBOX_MONITOR_ENABLED;
+  process.env.MAILBOX_MONITOR_ENABLED='true';
+  try {
+    const sentAt=new Date(+now+180000);
+    assert.equal((await runCampaignWorkerOnce({now:sentAt,enabled:()=>true,send})).status,'sent');assert.equal(calls,1);
+    const log=await MailLog.findOne({campaignId:draft._id});
+    assert.equal(log.mailboxStatusAtSend,'unverified');
+    assert.equal((await Dispatch.findById(log.dispatchId)).mailboxStatusAtSend,'unverified');
+    const mailbox=await require('../models/MailboxScan').findOne({userId:user._id});
+    assert.equal(+mailbox.latestSendAt,+sentAt);
+    assert.equal(+mailbox.nextAt,+sentAt+10000);
+  } finally {
+    if(previousMonitor===undefined)delete process.env.MAILBOX_MONITOR_ENABLED;
+    else process.env.MAILBOX_MONITOR_ENABLED=previousMonitor;
+  }
   assert.equal(await Dispatch.countDocuments({campaignId:draft._id,status:'sent'}),1);
   assert.equal((await Contact.findById(contacts[5]._id)).verificationStatus,'inferred_unverified');
 });

@@ -85,13 +85,15 @@ async function previewEvidence(user,contacts,excludeCampaignId) {
     uncertainEmails:new Set(dispatches.filter(c=>c.status!=='queued').map(c=>c.recipientEmail))
   };
 }
-async function recipientReason(user,contact,row,now=new Date(),dispatchId,evidence,currentCampaignId) {
+async function recipientReason(user,contact,row,now=new Date(),dispatchId,evidence,currentCampaignId,sendCheck) {
   if(!contact || String(contact.userId)!==String(user._id))return 'Owned contact not found';
   if(!validEmail(normalizeEmail(contact.email)))return 'Unsupported or invalid recipient syntax';
   if(evidence?evidence.suppressed.has(normalizeEmail(contact.email)):await RecipientSuppression.exists({userId:user._id,email:normalizeEmail(contact.email)}))return 'Recipient has a persistent suppression record';
   const hardBlock=permanentContactReason(contact);if(hardBlock)return hardBlock;
   const proof=evidence?evidence.proofs.get(normalizeEmail(contact.email)):await require('./contactAdmissionService').latestProof(user._id,contact.email);
   if(proof?.outcome==='invalid')return 'Trusted verifier reports invalid mailbox';
+  if(sendCheck) sendCheck.mailboxStatusAtSend=trustedMailboxStatus(proof,contact.email)==='verified'?'verified':
+    proof?.outcome==='catch_all' && new Date(proof.expiresAt)>now?'catch_all':'unverified';
   const allowUnverified=row.allowUnverifiedContact===true;
   if(!allowUnverified&&require('./contactAdmissionService').enabled()&&trustedMailboxStatus(proof,contact.email)!=='verified')return 'Fresh trusted mailbox verification required';
   if(!allowUnverified){

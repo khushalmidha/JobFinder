@@ -79,7 +79,8 @@ async function runCampaignWorkerOnce({now:fixedNow,clock=()=>fixedNow?new Date(f
     const approved=campaign.snapshot.recipients.find(r=>r.contactId===String(row.contactId));
     if(!approved||row.approvedDigest!==campaign.approvedDigest||approved.recipientEmail!==row.recipientEmail||approved.subject!==row.subject||approved.body!==row.body||row.senderEmail!==campaign.snapshot.senderEmail){await note(campaign._id,'needs_review','Dispatch differs from exact approved message',now);return {status:'approval_invalid'};}
     const contact=await Contact.findOne({_id:row.contactId,userId:campaign.userId}).lean();
-    let blocked=await recipientReason(user,contact,{...approved,allowUnverifiedContact:campaign.snapshot.allowUnverifiedContacts===true,allowPreviouslyContacted:campaign.snapshot.allowPreviouslyContacted===true||campaign.snapshot.allowResend===true},now,row._id,undefined,campaign._id);
+    const sendCheck={};
+    let blocked=await recipientReason(user,contact,{...approved,allowUnverifiedContact:campaign.snapshot.allowUnverifiedContacts===true,allowPreviouslyContacted:campaign.snapshot.allowPreviouslyContacted===true||campaign.snapshot.allowResend===true},now,row._id,undefined,campaign._id,sendCheck);
     if(contact && normalizeEmail(contact.email)!==row.recipientEmail)blocked='Recipient address changed after approval';
     if(blocked){await Dispatch.updateOne({_id:row._id,status:'queued'},{$set:{status:'suppressed',reason:blocked,finishedAt:now}});await finishCampaign(campaign,now);return {status:'suppressed',reason:blocked};}
     // No arbitrary hooks or network calls between final current-state checks and
@@ -91,7 +92,7 @@ async function runCampaignWorkerOnce({now:fixedNow,clock=()=>fixedNow?new Date(f
     const intervalSeconds=effectiveInterval(campaign);
     const boundary=await Campaign.updateOne({_id:campaign._id,state:{$in:active},revision:campaign.revision,approvedDigest:campaign.approvedDigest},{$set:{state:'running',reason:'',startedAt:campaign.startedAt||now,activeDispatchId:row._id,sendBoundaryAt:now,activeSenderId:sender.id,activeSenderEmail:sender.email,nextAt:new Date(+now+intervalSeconds*1000)},...(campaign.activeSenderId!==sender.id?{$push:{events:{$each:[{at:now,action:campaign.activeSenderId?'sender_switched':'sender_selected',reason:`Approved sender ${sender.email}; app-tracked daily quota available`}],$slice:-200}}}:{})});
     if(!boundary.matchedCount)return {status:'stopped'};
-    const claimed=await Dispatch.findOneAndUpdate({_id:row._id,status:'queued',approvedDigest:row.approvedDigest,recipientEmail:row.recipientEmail,subject:row.subject,body:row.body,senderEmail:row.senderEmail},{$set:{status:'sending',senderId:sender.id,senderName:sender.name,senderEmail:sender.email,approvedSenderEmail:campaign.snapshot.senderEmail,leaseToken:token,leaseUntil:new Date(+now+LEASE_MS),startedAt:now},$inc:{attempts:1}},{returnDocument:'after'});
+    const claimed=await Dispatch.findOneAndUpdate({_id:row._id,status:'queued',approvedDigest:row.approvedDigest,recipientEmail:row.recipientEmail,subject:row.subject,body:row.body,senderEmail:row.senderEmail},{$set:{status:'sending',senderId:sender.id,senderName:sender.name,senderEmail:sender.email,approvedSenderEmail:campaign.snapshot.senderEmail,...sendCheck,leaseToken:token,leaseUntil:new Date(+now+LEASE_MS),startedAt:now},$inc:{attempts:1}},{returnDocument:'after'});
     if(!claimed)return {status:'already_claimed'};
     const finalTime=clock();
     const fenced=await Runtime.updateOne({...ownership,leaseUntil:{$gt:finalTime}},{$set:{nextAllowedAt:new Date(+finalTime+intervalSeconds*1000),lastDispatchAt:finalTime}});
@@ -108,7 +109,10 @@ async function runCampaignWorkerOnce({now:fixedNow,clock=()=>fixedNow?new Date(f
       if(!result?.providerMessageId)throw new Error('Missing provider acceptance identifier');
       const accepted=await Dispatch.updateOne({_id:row._id,status:{$in:['sending','unknown_outcome']},leaseToken:token},{$set:{status:'sent',providerMessageId:String(result.providerMessageId).slice(0,500),finishedAt:clock(),reason:''}});
       if(!accepted.matchedCount)throw new Error('Dispatch acceptance could not be durably recorded');
-      await MailLog.updateOne({dispatchId:row._id},{$setOnInsert:{campaignId:campaign._id,dispatchId:row._id,userId:campaign.userId,contactId:row.contactId,recipientEmail:row.recipientEmail,senderEmail:sender.email,subject:row.subject,body:row.body,messageHash:digest({recipient:row.recipientEmail,subject:row.subject,body:row.body}),status:'sent',providerMessageId:result.providerMessageId,sentAt:now}},{upsert:true});
+      await MailLog.updateOne({dispatchId:row._id},{$setOnInsert:{campaignId:campaign._id,dispatchId:row._id,userId:campaign.userId,contactId:row.contactId,recipientEmail:row.recipientEmail,senderEmail:sender.email,subject:row.subject,body:row.body,messageHash:digest({recipient:row.recipientEmail,subject:row.subject,body:row.body}),status:'sent',...sendCheck,providerMessageId:result.providerMessageId,sentAt:now}},{upsert:true});
+      await require('./mailboxMonitorService').requestDeliveryCheck(user._id,sender.email,clock()).catch(()=>{
+        console.error('Delivery check wake-up failed; periodic mailbox scan will reconcile');
+      });
       await Contact.updateOne({_id:row.contactId,userId:campaign.userId,status:{$in:['pending','failed','follow_up_later']}},{$set:{status:'sent',lastMailedAt:now}});
       await finishCampaign(campaign,now);
       return {status:'sent',dispatchId:row._id,nextAt:new Date(+finalTime+intervalSeconds*1000)};

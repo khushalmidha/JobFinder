@@ -15,6 +15,14 @@ router.post('/pause-queue', auth, mailController.pauseQueue);
 router.post('/resume-queue', auth, mailController.resumeQueue);
 router.post('/restore-limit-failed', auth, mailController.restoreLimitFailed);
 router.post('/switch-queue-account', auth, mailController.switchQueueAccount);
+router.get('/delivery-checks', auth, async (req, res) => {
+  try {
+    const rows = await require('../models/MailLog').find({userId:req.user._id,sentAt:{$gte:new Date(Date.now()-48*3600000)}})
+      .select('recipientEmail sentAt status mailboxStatusAtSend replyReceivedAt autoReplyReceivedAt deliveryReviewCode')
+      .sort({sentAt:-1}).limit(25).lean();
+    res.json({rows});
+  } catch { res.status(503).json({error:'Recent delivery checks unavailable'}); }
+});
 router.get('/mailbox-monitor', auth, async (req, res) => {
   try { res.json(await require('../services/mailboxMonitorService').mailboxStatus(req.user._id)); }
   catch { res.status(503).json({ error: 'Mailbox monitor status unavailable' }); }

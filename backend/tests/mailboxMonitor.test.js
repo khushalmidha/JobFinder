@@ -49,6 +49,12 @@ test('resumable readonly scans correlate replies and trusted failures across con
     userId: user._id, contactId: row._id, senderEmail: index === 0 ? 'first@gmail.com' : 'second@gmail.com',
     recipientEmail: row.email, providerMessageId: '<out-' + index + '@jobfinder.invalid>', sentAt: new Date(Date.now() - 3600000), status: 'sent'
   });
+  const replyLedger = await Ledger.findOne({ contactId: replied._id });
+  const log = await require('../models/MailLog').create({
+    userId: user._id, contactId: replied._id, senderEmail: replyLedger.senderEmail, recipientEmail: replyLedger.recipientEmail,
+    providerMessageId: replyLedger.providerMessageId, sentAt: replyLedger.sentAt, subject: 'Synthetic', body: 'Synthetic'
+  });
+  await Ledger.updateOne({ _id: replyLedger._id }, { $set: { originalMailLogId: log._id } });
   const reminder = await Reminder.create({ userId: user._id, contactId: replied._id, dueAt: new Date(Date.now() + 86400000), subject: 'Follow up', body: 'Example' });
   const dsn = mailHeaders('From: mailer-daemon@googlemail.com', 'Content-Type: multipart/report; report-type=delivery-status');
   const headers = [
@@ -103,6 +109,10 @@ test('resumable readonly scans correlate replies and trusted failures across con
   assert.equal((await Contact.findById(temporary._id)).deliverabilityStatus, 'unverified');
   assert.ok(!await Suppression.exists({ userId: user._id, email: temporary.email }));
   assert.equal((await Contact.findById(replied._id)).status, 'reply_received');
+  const accepted = await require('../models/MailLog').findById(log._id).lean();
+  assert.ok(accepted.replyReceivedAt instanceof Date);
+  assert.ok(accepted.autoReplyReceivedAt instanceof Date);
+  assert.equal(accepted.status, 'sent');
   assert.equal((await Reminder.findById(reminder._id)).status, 'cancelled');
 
   const third = await scanOwnedMailboxes(user._id, options);

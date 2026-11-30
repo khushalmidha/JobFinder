@@ -44,7 +44,12 @@ async function findReplyDelivery(userId, accountEmails, message, receivedAt) {
 }
 
 async function recordMailboxReply(userId, accountEmails, message, receivedAt, find = findReplyDelivery) {
-  if (!Number.isFinite(+receivedAt) || !await find(userId, accountEmails, message, receivedAt)) return 'unmatched';
+  if (!Number.isFinite(+receivedAt)) return 'unmatched';
+  const delivery = await find(userId, accountEmails, message, receivedAt);
+  if (!delivery) return 'unmatched';
+  const evidenceField = message.kind === 'auto_reply' ? 'autoReplyReceivedAt' : 'replyReceivedAt';
+  await MailLog.updateOne({ userId, providerMessageId: message.replyTo, recipientEmail: exact(message.address),
+    _id: delivery.originalMailLogId || delivery._id }, { $max: { [evidenceField]: receivedAt } });
   const ownerAndEmail = { userId, email: exact(message.address) };
   const active = { ...ownerAndEmail, deliverabilityStatus: { $ne: 'invalid' }, verificationStatus: { $ne: 'invalid' }, suppressedAt: null, optOutAt: null };
   if (message.kind === 'auto_reply') {

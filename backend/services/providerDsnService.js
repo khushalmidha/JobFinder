@@ -61,6 +61,9 @@ async function applyProviderDsn(userId,raw,{apply=true,inspect=inspectProviderDs
     if (!permanent) {
       const reportedAt=new Date(parsed.reportedAt);
       if (apply && ['delayed','failed'].includes(row.action) && /^[45]\.[0-9]{1,3}\.[0-9]{1,3}$/.test(row.enhancedStatus)) {
+        if (logs.length === 1) await MailLog.updateOne({ _id: logs[0]._id, userId,
+          $or: [{ deliveryReviewAt: null }, { deliveryReviewAt: { $lt: reportedAt } }]
+        }, { $set: { deliveryReviewAt: reportedAt, deliveryReviewCode: row.enhancedStatus } });
         await Contact.updateMany({userId,email:filter.recipientEmail,$or:[{lastDeliveryReviewAt:null},{lastDeliveryReviewAt:{$lt:reportedAt}}]},
           {$set:{lastDeliveryReviewAt:reportedAt,lastDeliveryReviewCode:row.enhancedStatus}});
       }

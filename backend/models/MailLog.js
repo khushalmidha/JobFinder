@@ -13,6 +13,11 @@ const mailLogSchema = new mongoose.Schema({
   status: { type: String, enum: ['sent', 'delivered', 'bounced', 'failed'], default: 'sent' },
   providerMessageId: { type: String, default: '' },
   bounceReason: { type: String, default: '' },
+  mailboxStatusAtSend: String,
+  replyReceivedAt: Date,
+  autoReplyReceivedAt: Date,
+  deliveryReviewCode: String,
+  deliveryReviewAt: Date,
   sentAt: { type: Date, default: Date.now }
 });
 
