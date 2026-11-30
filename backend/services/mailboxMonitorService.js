@@ -143,14 +143,9 @@ async function mailboxStatus(userId) {
 
 async function requestDeliveryCheck(userId, senderEmail, now = new Date()) {
   if (process.env.MAILBOX_MONITOR_ENABLED !== 'true') return;
-  const key = { userId, accountKey: senderQuotaKey(senderEmail) };
-  const update = { $max: { latestSendAt: now } };
-  try {
-    await Scan.updateOne(key, { $setOnInsert: { ...key, nextAt: new Date(+now + SEND_SETTLE_MS) }, ...update }, { upsert: true });
-  } catch (error) {
-    if (error.code !== 11000) throw error;
-    await Scan.updateOne(key, update);
-  }
+  // The owner enrolls each account with the explicit first mailbox scan.
+  await Scan.updateOne({ userId, accountKey: senderQuotaKey(senderEmail), nextAt: { $exists: true } },
+    { $max: { latestSendAt: now } });
 }
 
 function initMailboxMonitor() {

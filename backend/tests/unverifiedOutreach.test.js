@@ -85,13 +85,18 @@ test('worker rechecks trusted invalidity and suppression, then delivers only the
   process.env.MAILBOX_MONITOR_ENABLED='true';
   try {
     const sentAt=new Date(+now+180000);
+    const Scan=require('../models/MailboxScan');
+    const nextAt=new Date(+sentAt+900000);
+    await require('../services/mailboxMonitorService').requestDeliveryCheck(user._id,'sender@example.org',sentAt);
+    assert.equal(await Scan.countDocuments({userId:user._id}),0);
+    await Scan.create({userId:user._id,accountKey:'sender@example.org',nextAt});
     assert.equal((await runCampaignWorkerOnce({now:sentAt,enabled:()=>true,send})).status,'sent');assert.equal(calls,1);
     const log=await MailLog.findOne({campaignId:draft._id});
     assert.equal(log.mailboxStatusAtSend,'unverified');
     assert.equal((await Dispatch.findById(log.dispatchId)).mailboxStatusAtSend,'unverified');
-    const mailbox=await require('../models/MailboxScan').findOne({userId:user._id});
+    const mailbox=await Scan.findOne({userId:user._id});
     assert.equal(+mailbox.latestSendAt,+sentAt);
-    assert.equal(+mailbox.nextAt,+sentAt+10000);
+    assert.equal(+mailbox.nextAt,+nextAt);
   } finally {
     if(previousMonitor===undefined)delete process.env.MAILBOX_MONITOR_ENABLED;
     else process.env.MAILBOX_MONITOR_ENABLED=previousMonitor;
