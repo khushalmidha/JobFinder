@@ -191,7 +191,7 @@ test('Resend allowance and bounce scan suppression', async (t) => {
     });
     assert.equal(previewSuppressed.snapshot.recipients.length, 0);
     assert.equal(previewSuppressed.blocked.length, 1);
-    assert.equal(previewSuppressed.blocked[0].reason, 'Recipient has a persistent suppression record');
+    assert.equal(previewSuppressed.blocked[0].reason, 'Previous campaign: confirmed hard bounce');
   });
 
   await t.test('deleteBounced removes confirmed-invalid bounced contacts while preserving suppression', async () => {
