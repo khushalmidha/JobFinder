@@ -1,5 +1,6 @@
 const { postingEvidence } = require('./jobPostingEvidence');
 const crypto=require('node:crypto');
+const { Types }=require('mongoose');
 const Task=require('../models/CareerWatchTask'),Config=require('../models/CareerWatchConfig'),Job=require('../models/CareerWatchJob'),Notification=require('../models/CareerWatchNotification');
 const {fetchPublicPage,robotsAllows}=require('./safePublicFetch');
 const INTERVAL_MS=5*3600000;
@@ -162,7 +163,7 @@ function parseJobs(response,url,type){
  if(type){let data;try{data=JSON.parse(response.text);}catch{return out;}
   for(const row of (Array.isArray(data)?data:data.jobs||[])){
    const jobUrl=publicUrl(row.absolute_url||row.hostedUrl||row.jobUrl||row.url,url);if(!jobUrl)continue;
-   out.push({url:jobUrl,title:clean(row.title||row.text),description:clean(row.content||row.descriptionPlain||row.descriptionHtml||row.description||'')+' '+clean(row.employmentType||row.categories?.commitment||'').replaceAll('_',' '),location:clean(row.location?.name||row.categories?.location||row.location||''),sourceType:type,applyUrl:publicUrl(row.applyUrl||jobUrl,url),employmentType:row.employmentType||row.categories?.commitment,leverRange:type==='lever'?row.salaryRange:undefined});
+   out.push({url:jobUrl,title:clean(row.title||row.text),description:clean(row.content||row.descriptionPlain||row.descriptionHtml||row.description||'')+' '+clean(row.employmentType||row.categories?.commitment||'').replaceAll('_',' '),location:clean(row.location?.name||row.categories?.location||row.location||''),sourceType:type,team:[].concat(row.department||row.departments||[]).map(entry=>clean(typeof entry==='string'?entry:entry?.name)).filter(Boolean).slice(0,5).join(', ').slice(0,200),applyUrl:publicUrl(row.applyUrl||jobUrl,url),employmentType:row.employmentType||row.categories?.commitment,leverRange:type==='lever'?row.salaryRange:undefined});
   }
  }else{
   const walk=value=>{if(Array.isArray(value)){value.forEach(walk);return;}if(!value||typeof value!=='object')return;
@@ -363,7 +364,30 @@ async function enqueueWatchCompanies(userId,{companyIds,includeOutreach=false,dr
  if(writes.length){const result=await Task.bulkWrite(writes,{ordered:false});queued=result.upsertedCount||0;updated=result.modifiedCount||0;}
  await Config.updateOne({userId},{$setOnInsert:{enabled:false}},{upsert:true});return {queued,updated,skipped,duplicateSourceRows:skipped,sourceRows:rows.length,needsPortalMapping,identityConflicts};
 }
-async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests=12,maxRuntimeSeconds=30,fetchPage=fetchPublicPage,clock=()=>new Date(),contactDiscover=null,taskId=null}={}){
+const CONTACT_REFRESH_INTERVAL_MS = 7*86400000;
+const pendingJobContacts = (userId, now) => ({
+ userId, profileMatch:true, closedAt:null, appliedAt:null,
+ 'contactResearch.pendingAt':{$lte:now},
+ $and:[
+  {$or:[{locationRegion:'India'},{remoteEligibility:'india'}]},
+  {$or:[{validThrough:null},{validThrough:{$gt:now}}]}
+ ]
+});
+async function queueJobContactRefresh(job, taskId, employerDomain, now) {
+ // Ignore layout/boilerplate churn and application URL tracking parameters.
+ const normalize = value => clean(value).toLowerCase();
+ const fingerprint = crypto.createHash('sha256').update(JSON.stringify([
+  job.title,job.location,job.team,job.roleFamily,job.employmentType,job.remoteEligibility,
+  job.evidence?.graduation,job.evidence?.duration
+ ].map(normalize))).digest('hex');
+ await Job.updateOne({_id:job._id,userId:job.userId,lastSeenAt:job.lastSeenAt,$or:[
+  {'contactResearch.fingerprint':{$ne:fingerprint}},
+  {'contactResearch.taskId':{$ne:taskId}},
+  {'contactResearch.employerDomain':{$ne:employerDomain}}
+ ]},{$set:{contactResearch:{fingerprint,taskId,employerDomain,pendingAt:now}}});
+}
+
+async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests=12,maxRuntimeSeconds=30,fetchPage=fetchPublicPage,clock=()=>new Date(),taskId=null}={}){
  if(process.env.RESEARCH_STOP==='true')return {status:'stopped',requestsUsed:0,companies:[]};
  if(!Number.isFinite(maxRuntimeSeconds)||maxRuntimeSeconds<1||maxRuntimeSeconds>120)throw Error('Use a runtime between 1 and 120 seconds');
  if(!Number.isInteger(maxCompanies)||maxCompanies<1||maxCompanies>20||!Number.isInteger(maxRequests)||maxRequests<1||maxRequests>100)throw Error('Bound company/request limits required');
@@ -402,6 +426,7 @@ async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests
   const owned=()=>({_id:task._id,leaseToken:token,leaseUntil:{$gt:clock()}});
   if(process.env.RESEARCH_STOP==='true'||!await Config.exists({userId,enabled:true})){await Task.updateOne(owned(),{$set:{state:'queued'},$unset:{leaseToken:1,leaseUntil:1}});result.status='stopped';break;}
   if(!await Task.exists(owned())){result.status='lease_lost';break;}
+  let contactTask;
   if(report.jobs.filter(j=>j.eligibility!=='excluded').length>200)report.errors.push('More than 200 eligible/review rows: manual pagination review required');
   for(const row of report.jobs.filter(j=>j.eligibility!=='excluded').slice(0,200)){
    if(process.env.RESEARCH_STOP==='true'||!await Config.exists({userId,enabled:true})){result.status='stopped';break;}
@@ -411,6 +436,13 @@ async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests
    const updated=await saveCareerJob(userId,{...row,...(row.sourceType==='official_amazon'?{closedAt:null}:{}),description:row.description.slice(0,20000),company:task.company,domain:task.domain,companyRegion:task.region,locationRegion:region,locationPriority,lastSeenAt:clock(),salaryStatus:'unverified'},clock());
    if(updated && (!updated.validThrough || updated.validThrough > clock()) && (row.eligibility==='eligible'||row.profileMatch)&&(region==='India'||row.remoteEligibility==='india')){
     const note=await Notification.updateOne({userId,jobId:updated._id},{$setOnInsert:{title:row.title,company:task.company,url:row.url}},{upsert:true});result.newJobs+=note.upsertedCount||0;
+    if (updated.profileMatch && !updated.closedAt && !updated.appliedAt && task.employerDomain && config.discoverContacts!==false) {
+     if (!contactTask) {
+      contactTask=await Task.findOne({userId,company:task.company,employerDomain:task.employerDomain,portalStatus:'mapped'})
+       .sort({regionPriority:-1,_id:1}).select('_id').lean();
+     }
+     if (contactTask) await queueJobContactRefresh(updated,contactTask._id,task.employerDomain,clock());
+    }
    }
   }
   if(['stopped','lease_lost'].includes(result.status)){await Task.updateOne(owned(),{$set:{state:'queued'},$unset:{leaseToken:1,leaseUntil:1}});break;}
@@ -420,16 +452,6 @@ async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests
   }
   if(report.closedPostingUrls?.length && await Task.exists(owned())){
    await Job.updateMany({userId,url:{$in:report.closedPostingUrls},sourceType:'official_amazon',closedAt:null},{$set:{closedAt:clock()}});
-  }
-  // Free contact research has an independent, conservative HTTP budget. A weekly
-  // refresh avoids spending it repeatedly on the first companies in the queue.
-  if(task.employerDomain&&config.discoverContacts!==false&&contactDiscover&&(!task.lastContactScanAt||+clock()-+task.lastContactScanAt>=7*24*3600000)){
-   try{
-    const renewed=await Task.updateOne(owned(),{$set:{leaseUntil:new Date(+clock()+120000)}});if(!renewed.matchedCount)throw Error('Contact scan lease lost');
-    const contacts=await contactDiscover({userId,domains:[task.employerDomain],companyContext:{company:task.company,region:task.region,careersUrl:task.careersUrl},saveToContacts:config.autoImportContacts===true,dryRun:false,maxRequests:5});
-    const stopped=contacts.companies?.some(c=>c.status==='stopped');
-    await Task.updateOne(owned(),{$set:stopped?{contactLastError:'Contact research stopped'}:{lastContactScanAt:clock(),contactLastError:''}});
-   }catch(error){await Task.updateOne(owned(),{$set:{contactLastError:String(error.message).slice(0,500)}});}
   }
   const finished=clock();
   const completion=await Task.updateOne(owned(),{$set:{
@@ -455,28 +477,60 @@ async function scanDueContacts(config, {
  const now=clock(), token=crypto.randomUUID();
  const budget=await budgetFor(config.userId,now);
  if(budget.stopped||budget.remaining<2)return {status:budget.stopped?'stopped':'budget_exhausted'};
- const task=await Task.findOneAndUpdate({
-  userId:config.userId,employerDomain:{$exists:true,$nin:[null,'']},...(taskId?{_id:taskId}:{}),
-  $and:[
-   {$or:[{nextContactScanAt:{$lte:now}},{nextContactScanAt:null,lastContactScanAt:{$lte:new Date(+now-7*86400000)}},{nextContactScanAt:null,lastContactScanAt:null}]},
-   {$or:[{contactLeaseUntil:null},{contactLeaseUntil:{$lte:now}}]}
-  ]
- },{$set:{contactLeaseToken:token,contactLeaseUntil:new Date(+now+120000),lastContactAttemptAt:now}},
+ const pending = pendingJobContacts(new Types.ObjectId(config.userId),now);
+ const targets = await Job.aggregate([
+  {$match:pending},
+  {$group:{_id:{taskId:'$contactResearch.taskId',domain:'$contactResearch.employerDomain'}}}
+ ]);
+ const targetScopes = targets.map(({_id})=>({_id:_id.taskId,employerDomain:_id.domain}));
+ const scope = {userId:config.userId,employerDomain:{$exists:true,$nin:[null,'']},...(taskId?{_id:taskId}:{})};
+ const claim = due => Task.findOneAndUpdate({...scope,$and:[
+  due,{$or:[{contactLeaseUntil:null},{contactLeaseUntil:{$lte:now}}]}
+ ]},{$set:{contactLeaseToken:token,contactLeaseUntil:new Date(+now+120000),lastContactAttemptAt:now}},
  {sort:{regionPriority:-1,nextContactScanAt:1,priority:-1,lastContactScanAt:1},returnDocument:'after'}).lean();
+ const overdue = taskId ? null : await claim({nextContactScanAt:{$lte:new Date(+now-86400000)}});
+ const triggered = !overdue && targetScopes.length ? await claim({portalStatus:'mapped',$and:[
+  {$or:targetScopes},{$or:[{contactRetryAt:null},{contactRetryAt:{$lte:now}}]}
+ ]}) : null;
+ const task = overdue || triggered || await claim({$or:[
+  {nextContactScanAt:{$lte:now}},
+  {nextContactScanAt:null,lastContactScanAt:{$lte:new Date(+now-CONTACT_REFRESH_INTERVAL_MS)}},
+  {nextContactScanAt:null,lastContactScanAt:null}
+ ]});
  if (!task) return taskId?{status:'not_due'}:undefined;
+ const scopedPending = {...pending,'contactResearch.taskId':task._id,'contactResearch.employerDomain':task.employerDomain};
+ const jobs = targetScopes.some(scope=>String(scope._id)===String(task._id)&&scope.employerDomain===task.employerDomain)
+  ? await Job.find(scopedPending).select('url title contactResearch').sort({'contactResearch.pendingAt':-1,_id:1}).lean() : [];
+ const target = jobs[0];
+ const employerPage = require('./publishedAtsContacts').isEmployerPage;
+ const postingUrl = target && publicUrl(target.url);
+ const preferredUrl = postingUrl && employerPage(new URL(postingUrl).hostname,task.employerDomain)
+  ? postingUrl : task.careersUrl;
  let error='',summary;
  try {
-  const result=await discover({userId:config.userId,domains:[task.employerDomain],companyContext:{company:task.company,region:task.region,careersUrl:task.careersUrl},
-   saveToContacts:config.autoImportContacts===true,allowPublicUnverified:true,dryRun:false,maxRequests:Math.min(8,budget.remaining)});
+  const result=await discover({userId:config.userId,domains:[task.employerDomain],
+   companyContext:{company:task.company,region:task.region,careersUrl:preferredUrl},
+   saveToContacts:config.autoImportContacts===true,allowPublicUnverified:true,preferFreshSource:!!target,dryRun:false,maxRequests:Math.min(8,budget.remaining)});
   summary={newLeads:result.newLeads||0,added:result.sheet?.added||0};
   const scan=result.companies?.[0];
-  if(scan?.status!=='complete') error=scan?.status || 'Discovery did not finish';
+  if(!['complete','company_blocked'].includes(scan?.status)) error=scan?.status || 'Discovery did not finish';
  } catch (failure) { error=String(failure.message).slice(0,500); }
  const finished=clock();
- await Task.updateOne({_id:task._id,contactLeaseToken:token},{$set:{
-  nextContactScanAt:new Date(+finished+(error?5*3600000:7*86400000)),contactLastError:error,...(error?{}:{lastContactScanAt:finished})
+ const owned = {_id:task._id,userId:config.userId,contactLeaseToken:token,contactLeaseUntil:{$gt:finished}};
+ if (!error && jobs.length && await Task.exists(owned)) {
+  // A new revision observed while this scan was running stays queued.
+  await Job.bulkWrite(jobs.map(job=>({updateOne:{
+   filter:{...scopedPending,_id:job._id,'contactResearch.fingerprint':job.contactResearch.fingerprint},
+   update:{$unset:{'contactResearch.pendingAt':1}}
+  }})));
+ }
+ const saved = await Task.updateOne(owned,{$set:{
+  nextContactScanAt:new Date(+finished+(error?INTERVAL_MS:CONTACT_REFRESH_INTERVAL_MS)),
+  contactRetryAt:error?new Date(+finished+INTERVAL_MS):null,contactLastError:error,
+  ...(error?{}:{lastContactScanAt:finished}),
+  ...(!error&&target?{lastContactTrigger:{title:target.title,jobId:target._id,refreshedAt:finished}}:{})
  },$unset:{contactLeaseToken:1,contactLeaseUntil:1}});
- return {status:error?'incomplete':'complete',...summary};
+ return {status:!saved.matchedCount?'lease_lost':error?'incomplete':'complete',...summary};
 }
 function initCareerWatchScheduler(){
  if(process.env.CAREER_WATCH_ENABLED!=='true')return;

@@ -172,6 +172,9 @@ export default function Companies() {
               {monitor.jobsEnabled && portal.nextScanAt && <p className="text-xs text-zinc-400">Next job scan due {when(portal.nextScanAt)}</p>}
               {portal.lastError && <details className="text-xs text-amber-300"><summary className="cursor-pointer">Scan details</summary><p className="break-words">{portal.lastError}</p></details>}
               <p className="mt-1">Contact attempt · {when(portal.lastContactAttemptAt || portal.lastContactScanAt)}</p>
+              {portal.lastContactTrigger?.title && <p className="text-xs text-zinc-400">
+                Last job-triggered contact check {when(portal.lastContactTrigger.refreshedAt)} · {portal.lastContactTrigger.title}
+              </p>}
               {portal.contactLastError && <p className="break-words text-xs text-amber-300">{portal.contactLastError}</p>}
               {portal.contactLastError && portal.lastContactScanAt && <p className="text-xs text-zinc-400">Last completed contact scan {when(portal.lastContactScanAt)}</p>}
               {monitor.contactsEnabled && portal.employerDomain && <button type="button" disabled={scan[portal.id]?.pending} onClick={()=>discover(portal)}

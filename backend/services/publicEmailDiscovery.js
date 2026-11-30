@@ -69,7 +69,7 @@ function linkedPages(html,base,domain,{fallback=false}={}){
   return [...new Set(links)].sort((a,b)=>priority(a)-priority(b));
 }
 const cache=new Map();
-async function fetchCompanyEmails(domain,{timeout=5000,fetchPage=fetchPublicPage,preferredUrl,maxRequests=5,maxRuntimeSeconds=30,shouldStop=()=>process.env.RESEARCH_STOP==='true'}={}){
+async function fetchCompanyEmails(domain,{timeout=5000,fetchPage=fetchPublicPage,preferredUrl,preferFreshSource=false,maxRequests=5,maxRuntimeSeconds=30,shouldStop=()=>process.env.RESEARCH_STOP==='true'}={}){
   domain=normalizeDomain(domain);
   if(!allowedDiscoveryDomain(domain))return {emails:[],reason:'Provide a professional employer domain',requestsUsed:0};
   if(await shouldStop())return {emails:[],reason:'Research is stopped',requestsUsed:0};
@@ -84,7 +84,7 @@ async function fetchCompanyEmails(domain,{timeout=5000,fetchPage=fetchPublicPage
     }
   } catch { /* No mapped public careers page. */ }
   const cacheKey=JSON.stringify([domain,maxRequests,preferred]),previous=cache.get(cacheKey);
-  if(fetchPage===fetchPublicPage&&previous?.expires>Date.now())return {...previous.result,cached:true,requestsUsed:0};
+  if(!preferFreshSource&&fetchPage===fetchPublicPage&&previous?.expires>Date.now())return {...previous.result,cached:true,requestsUsed:0};
   let requestsUsed=0;const errors=[],found=new Map(),people=new Map(),visited=new Set(),started=Date.now(),permissions=new Map(),boardsChecked=new Set();
   const approvedUrl=value=>{
     const url=new URL(value);
@@ -162,7 +162,7 @@ async function fetchCompanyEmails(domain,{timeout=5000,fetchPage=fetchPublicPage
   }
   const inferred=require('./professionalPatternService').inferCandidates({people:[...people.values()],published:[...found.values()],domain});
   const result={pagesRead,people:[...people.values()].filter(person=>!person.email).slice(0,100),emails:[...found.values(),...inferred].slice(0,100),requestsUsed,limitedByRobots:limited,pagesVisited:[...visited],reason:errors.length?errors.join('; '):found.size?null:'No published professional recruiting contacts found in checked pages'};
-  if(fetchPage===fetchPublicPage){if(cache.size>=500)cache.delete(cache.keys().next().value);cache.set(cacheKey,{expires:Date.now()+86400000,result});}
+  if(fetchPage===fetchPublicPage&&pagesRead>0){if(cache.size>=500)cache.delete(cache.keys().next().value);cache.set(cacheKey,{expires:Date.now()+86400000,result});}
   return result;
 }
 module.exports={allowedDiscoveryDomain,normalizeDomain,extractEmails,extractProfessionalEmails,linkedPages,fetchCompanyEmails,isPublicIP:publicAddress};
