@@ -399,7 +399,8 @@ test('Chromium ComposePanel E2E: recipients, exclusions, sender, flags, re-previ
     await modal.getByRole('button',{name:/Approve & Schedule/}).click();await modal.waitFor({state:'detached'});
     assert.equal((await Campaign.findById(unverifiedDraft._id)).state,'scheduled');
     assert.equal(await Campaign.countDocuments({userId:ownerId,state:'scheduled'}),3);
-    assert.equal((await Campaign.findById(scheduledCampaigns[0]._id)).snapshot.allowUnverifiedContacts,true);
+    assert.equal((await Campaign.findById(scheduledCampaigns[0]._id)).snapshot.allowUnverifiedContacts,undefined);
+    assert.equal(approvedSchedule.snapshot.allowUnverifiedContacts,true);
     assert.equal(await require('../models/MailboxProof').countDocuments(),0);
     process.env.CONTACT_ADMISSION_ENABLED='false';
 
