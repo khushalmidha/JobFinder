@@ -9,8 +9,18 @@ const when = value => value ? timestamp.format(new Date(value)) : 'Never';
 const money = amount => amount ? `${amount.low}${amount.high !== amount.low ? '–' + amount.high : ''} LPA` : 'Unknown';
 const control = 'rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm';
 const pageSize = 60;
-const jobState = (portal) => portal.state === 'running' ? 'Scanning' :
-  !portal.lastScannedAt ? 'Waiting for first scan' : portal.lastError ? 'Scan had errors' : 'Scan completed';
+const jobScanStates = {
+  partial: 'Partial scan',
+  parsed_empty: 'Board lists zero openings',
+  no_jobs_or_unsupported: 'No readable job listings',
+  restricted_or_error: 'Source unavailable',
+  ok: 'Scan completed'
+};
+function jobState(portal) {
+  if (portal.state === 'running') return 'Scanning';
+  if (!portal.lastScannedAt) return 'Waiting for first scan';
+  return jobScanStates[portal.lastScanStatus] || (portal.lastError ? 'Scan had errors' : 'Scan completed');
+}
 
 function Pay({ salary }) {
   const {fixedBase, estimatedBase, ctc, qualificationStatus} = salary;
@@ -155,7 +165,10 @@ export default function Companies() {
               <a href={portal.portal} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-yellow-400 hover:underline">Careers portal <ArrowUpRight className="h-3 w-3" /></a>
               <p className="break-words text-xs text-zinc-400">{new URL(portal.portal).hostname}</p>
               <p>Job attempt · {when(portal.lastScannedAt)} · {jobState(portal)}</p>
-              {portal.lastScannedAt && <p className="text-xs text-zinc-400">{portal.lastFound ?? 0} listings observed</p>}
+              {portal.lastBoardCoverage ? <p className="text-xs text-zinc-400">
+                {portal.lastBoardCoverage.india} India listings · {portal.lastBoardCoverage.listed} on board
+                {portal.lastBoardCoverage.remaining > 0 && ' · ' + portal.lastBoardCoverage.remaining + ' details pending'}
+              </p> : portal.lastScannedAt && <p className="text-xs text-zinc-400">{portal.lastFound ?? 0} listings observed</p>}
               {monitor.jobsEnabled && portal.nextScanAt && <p className="text-xs text-zinc-400">Next job scan due {when(portal.nextScanAt)}</p>}
               {portal.lastError && <details className="text-xs text-amber-300"><summary className="cursor-pointer">Scan details</summary><p className="break-words">{portal.lastError}</p></details>}
               <p className="mt-1">Contact attempt · {when(portal.lastContactAttemptAt || portal.lastContactScanAt)}</p>

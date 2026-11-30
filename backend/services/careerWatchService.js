@@ -57,9 +57,27 @@ function jobLocation(value,depth=0){
  return [value.addressLocality,value.addressRegion,typeof value.addressCountry==='object'?value.addressCountry.name:value.addressCountry].filter(Boolean).join(', ');
 }
 function links(html,base){return [...String(html).matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map(m=>publicUrl(m[1].replace(/&amp;/g,'&'),base)).filter(Boolean);}
+// These employer pages use the matching Greenhouse board themselves. Start at
+// the provider for these reviewed URLs, including when employer HTML is too large.
+const REVIEWED_GREENHOUSE_PORTALS = new Map([
+ ['druva.com/why-druva/explore/careers', 'druva'],
+ ['druva.com/why-druva/explore/careers/jobs', 'druva'],
+ ['netskope.com/company/careers', 'netskope'],
+ ['netskope.com/company/careers/open-positions', 'netskope']
+]);
+function greenhouseBoard(token) {
+ return {type:'greenhouse',url:'https://boards-api.greenhouse.io/v1/boards/'+token+'/jobs'};
+}
+function reviewedGreenhousePortal(address) {
+ const url = new URL(address);
+ if (url.search) return null;
+ const key = url.hostname.replace(/^www\./,'') + url.pathname.toLowerCase().replace(/\/$/,'');
+ const token = REVIEWED_GREENHOUSE_PORTALS.get(key);
+ return token ? greenhouseBoard(token) : null;
+}
 function atsEndpoint(url){
  const u=new URL(url),parts=u.pathname.split('/').filter(Boolean),token=parts[0];if(!token||!/^[-a-z0-9_]+$/i.test(token))return null;
- if(['boards.greenhouse.io','job-boards.greenhouse.io'].includes(u.hostname))return {type:'greenhouse',url:'https://boards-api.greenhouse.io/v1/boards/'+token+'/jobs?content=true'};
+ if(['boards.greenhouse.io','job-boards.greenhouse.io'].includes(u.hostname))return greenhouseBoard(token);
  if(['jobs.lever.co','jobs.eu.lever.co'].includes(u.hostname))return {type:'lever',url:'https://'+(u.hostname==='jobs.eu.lever.co'?'api.eu.lever.co':'api.lever.co')+'/v0/postings/'+token+'?mode=json'};
  if(u.hostname==='jobs.ashbyhq.com')return {type:'ashby',url:'https://api.ashbyhq.com/posting-api/job-board/'+token};
  return null;
@@ -100,7 +118,9 @@ function requisitionFromUrl(value) {
 }
 async function saveCareerJob(userId, values, now) {
  const { url } = values;
- const requisition = requisitionFromUrl(url);
+ const requisition = values.requisitionKey
+  ? {key:values.requisitionKey,id:values.requisitionKey.split(':').at(-1)}
+  : requisitionFromUrl(url);
  let filter = {userId,url};
  if (requisition) {
   const existing = await Job.findOne({userId,requisitionKey:requisition.key}).select('_id').lean();
@@ -108,7 +128,8 @@ async function saveCareerJob(userId, values, now) {
   const legacy = existing ? [] : await Job.find({
    userId, requisitionKey:{$exists:false}, url:{$regex:'/'+requisition.id+'(?:/|[?#]|$)',$options:'i'}
   }).sort({firstSeenAt:1,_id:1}).select('url').lean();
-  const match = existing || legacy.find(row=>requisitionFromUrl(row.url)?.key===requisition.key);
+  const exactUrl = existing ? null : await Job.findOne({userId,url,requisitionKey:{$exists:false}}).select('_id').lean();
+  const match = existing || exactUrl || legacy.find(row=>requisitionFromUrl(row.url)?.key===requisition.key);
   filter = match ? {userId,_id:match._id} : {userId,requisitionKey:requisition.key};
   values.requisitionKey = requisition.key;
  }
@@ -149,11 +170,9 @@ function parseJobs(response,url,type){
  return out.map(({baseSalary,leverRange,...job})=>({...job,...postingEvidence({...job,baseSalary,leverRange})}));
 }
 // The official Greenhouse endpoint returns all published posts with a total.
-function fullGreenhouseBoard(response, url) {
+function fullGreenhouseBoard(data, url) {
  const board = new URL(url).pathname.match(/^\/v1\/boards\/([a-z0-9_-]+)\/jobs$/i)?.[1];
  if (!board || new URL(url).hostname!=='boards-api.greenhouse.io') return null;
- let data;
- try { data=JSON.parse(response.text); } catch { return null; }
  if (!Array.isArray(data?.jobs) || data.meta?.total!==data.jobs.length) return null;
  const scope='greenhouse:'+board.toLowerCase()+':';
  const keys = data.jobs.map(row=>Number.isSafeInteger(row?.id)&&row.id>0 ? scope+row.id : null);
@@ -168,11 +187,14 @@ async function reconcileGreenhouseBoard(userId, board, now) {
  await Job.updateMany({...missing,boardMissingSince:null},{$set:{boardMissingSince:now}});
 }
 async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12,maxRuntimeSeconds=30,shouldStop=()=>process.env.RESEARCH_STOP==='true',delayMs=fetchPage===fetchPublicPage?250:0}={}){
- const start=Date.now(),robots=new Map(),seen=new Set(),jobs=new Map(),errors=[],completeBoards=[],closedPostingUrls=[];let requestsUsed=0;
+ const start=Date.now(),robots=new Map(),seen=new Set(),jobs=new Map(),errors=[],completeBoards=[],closedPostingUrls=[];
+ const greenhouseScans = new Map(), retryOrigins = new Set();
+ let requestsUsed=0, retryAt=0;
+ const cursors = Object.assign(Object.create(null),task.greenhouseDetailCursors);
  if(task.portalStatus==='needs_portal_mapping')return {jobs:[],requestsUsed:0,errors:['Official careers portal mapping required'],status:'needs_portal_mapping',unsupported:true};
  const initial=publicUrl(task.careersUrl||'https://'+task.domain+'/');if(!initial)return {jobs:[],requestsUsed:0,errors:['Invalid careers URL'],status:'unsupported'};
  const root=new URL(initial).hostname;
- const raw=async url=>{if(await shouldStop()||requestsUsed>=maxRequests||Date.now()-start>=maxRuntimeSeconds*1000)throw Error('Request/runtime budget or stop reached');requestsUsed++;if(delayMs)await new Promise(r=>setTimeout(r,delayMs));return fetchPage(url,{timeout:Math.min(5000,Math.max(1,maxRuntimeSeconds*1000-(Date.now()-start))),maxBytes:1500000});};
+ const raw=async url=>{if(await shouldStop()||requestsUsed>=maxRequests||Date.now()-start>=maxRuntimeSeconds*1000)throw Error('Request/runtime budget or stop reached');requestsUsed++;if(delayMs)await new Promise(r=>setTimeout(r,delayMs));return fetchPage(url,{timeout:Math.min(5000,Math.max(1,maxRuntimeSeconds*1000-(Date.now()-start))),maxBytes:1500000,accept:new URL(url).hostname==='boards-api.greenhouse.io'&&!url.endsWith('/robots.txt')?'application/json':'text/html,text/plain'});};
  const get=async(url,{api=false}={})=>{
   const u=new URL(url);let permission=robots.get(u.origin);
   if(!permission){try{const r=await raw(u.origin+'/robots.txt');permission=r.status===200&&!String(r.contentType).includes('text/html')?{text:r.text}:{unknown:true};}catch{permission={unknown:true};}robots.set(u.origin,permission);}
@@ -187,22 +209,78 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
   }
   return raw(url);
  };
- const queue=[{url:initial}];
+ const directBoard = reviewedGreenhousePortal(initial) || atsEndpoint(initial);
+ const queue = directBoard?.type === 'greenhouse' ? [directBoard] : [{url:initial}];
+ const recordJob = job => {
+  const classified={...job,...classifyRole(job.title,job.description)};
+  jobs.set(job.requisitionKey || requisitionFromUrl(job.url)?.key || job.url,
+   {...classified,profileMatch:matchesJuly2027Profile(classified)});
+ };
+ const readGreenhouseJob = (row, sourceUrl, token) => {
+  const [job] = parseJobs({text:JSON.stringify({jobs:[row]})},sourceUrl,'greenhouse');
+  if (job) recordJob({...job,...(Number.isSafeInteger(row.id)&&row.id>0?{requisitionKey:'greenhouse:'+token+':'+row.id}:{})});
+ };
+ const listGreenhouseJobs = (response, url) => {
+  const token = new URL(url).pathname.split('/')[3].toLowerCase();
+  let data;
+  try { data = JSON.parse(response.text); } catch { errors.push('Invalid Greenhouse board JSON'); return; }
+  if (!Array.isArray(data?.jobs)) { errors.push('Invalid Greenhouse board job list'); return; }
+  const board = fullGreenhouseBoard(data,url);
+  if (board) completeBoards.push(board);
+  const scan = {listed:data.jobs.length,india:0,details:0,needed:0,complete:!!board};
+  greenhouseScans.set(token,scan);
+  const candidates = new Map();
+  for (const row of data.jobs) {
+   if (!row || typeof row.title !== 'string') { scan.complete=false; continue; }
+   const region = locationRegion(row.location?.name);
+   if (region === 'India') scan.india++;
+   if ((task.region === 'India' && region === 'overseas') || classifyRole(row.title).eligibility === 'excluded') continue;
+   if (typeof row.content === 'string' && row.content.trim()) {
+    readGreenhouseJob(row,url,token);
+   } else if (Number.isSafeInteger(row.id) && row.id>0 && publicUrl(row.absolute_url,url)) {
+    candidates.set(row.id,row);
+   } else {
+    scan.complete=false;
+   }
+  }
+  const ids = [...candidates.keys()].sort((a,b)=>a-b);
+  const next = ids.findIndex(id=>id>Number(cursors[token] || 0));
+  const order = next > 0 ? [...ids.slice(next),...ids.slice(0,next)] : ids;
+  scan.needed=order.length;
+  if (!order.length) delete cursors[token];
+  queue.push(...order.map(id=>({type:'greenhouse_detail',url:url+'/'+id,token,row:candidates.get(id)})));
+ };
  while(queue.length&&requestsUsed<maxRequests&&!(await shouldStop())&&Date.now()-start<maxRuntimeSeconds*1000){
-  const item=queue.shift();if(seen.has(item.url))continue;seen.add(item.url);
+  const item=queue.shift();
+  const origin = new URL(item.url).origin;
+  if(seen.has(item.url)||retryOrigins.has(origin))continue;
+  seen.add(item.url);
   try{
    const response=await get(item.url,{api:!!item.type});
    if([301,302,303,307,308].includes(response.status)){const next=publicUrl(response.location,item.url);const host=next?new URL(next).hostname:'';if(next&&(item.redirects||0)<2&&(host.replace(/^www\./,'')===root.replace(/^www\./,'')||atsEndpoint(next))){queue.unshift({url:next,redirects:(item.redirects||0)+1});}else errors.push('Unsupported redirect target');continue;}
    if(item.url===initial&&amazonPostingId(initial)&&[404,410].includes(response.status))closedPostingUrls.push(initial);
-   if(response.status!==200){errors.push('HTTP '+response.status+' at '+item.url);continue;}
-   if(item.type==='greenhouse'){
-    const board=fullGreenhouseBoard(response,item.url);
-    if(board)completeBoards.push(board);
+   if(response.status!==200){
+    errors.push('HTTP '+response.status+' at '+item.url);
+    if (response.status === 429) {
+     retryOrigins.add(origin);
+     const seconds = /^\d+$/.test(response.retryAfter || '') ? Number(response.retryAfter) : NaN;
+     const retry = Number.isFinite(seconds) ? Date.now()+seconds*1000 : Date.parse(response.retryAfter);
+     if (Number.isFinite(retry)) retryAt=Math.max(retryAt,Math.min(retry,Date.now()+7*86400000));
+    }
+    continue;
    }
-   for(const job of parseJobs(response,item.url,item.type)){
-    const classified={...job,...classifyRole(job.title,job.description)};
-    jobs.set(requisitionFromUrl(job.url)?.key || job.url,{...classified,profileMatch:matchesJuly2027Profile(classified)});
+   if (item.type === 'greenhouse') { listGreenhouseJobs(response,item.url); continue; }
+   if (item.type === 'greenhouse_detail') {
+    const detail = JSON.parse(response.text);
+    if (detail?.id !== item.row.id || typeof detail.content !== 'string' || !detail.content.trim()) {
+     throw Error('Invalid Greenhouse details for posting '+item.row.id);
+    }
+    greenhouseScans.get(item.token).details++;
+    cursors[item.token]=item.row.id;
+    readGreenhouseJob({...item.row,...detail,location:detail.location?.name ? detail.location : item.row.location,absolute_url:item.row.absolute_url},item.url,item.token);
+    continue;
    }
+   for(const job of parseJobs(response,item.url,item.type)) recordJob(job);
    if(item.type)continue;
    for(const link of links(response.text,item.url)){
     const endpoint=atsEndpoint(link);if(endpoint){queue.push(endpoint);continue;}
@@ -211,7 +289,19 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
    const direct=atsEndpoint(item.url);if(direct)queue.unshift(direct);
   }catch(error){errors.push(error.message);}
  }
- return {jobs:[...jobs.values()],completeBoards,closedPostingUrls,requestsUsed,errors,status:jobs.size?'ok':errors.length?'restricted_or_error':'no_jobs_or_unsupported',unsupported:!jobs.size};
+ const boards = [...greenhouseScans.values()];
+ for (const [token,scan] of greenhouseScans) if (scan.details === scan.needed) delete cursors[token];
+ const boardCoverage = boards.length ? {
+  listed:boards.reduce((total,scan)=>total+scan.listed,0),
+  india:boards.reduce((total,scan)=>total+scan.india,0),
+  details:boards.reduce((total,scan)=>total+scan.details,0),
+  remaining:boards.reduce((total,scan)=>total+scan.needed-scan.details,0)
+ } : null;
+ const partial = boards.some(scan=>!scan.complete || scan.details<scan.needed);
+ const status = partial?'partial':errors.length?'restricted_or_error':
+  jobs.size || (boardCoverage && boardCoverage.listed) ? 'ok' : boardCoverage ? 'parsed_empty':'no_jobs_or_unsupported';
+ return {jobs:[...jobs.values()],completeBoards,closedPostingUrls,requestsUsed,errors,status,
+  unsupported:status==='no_jobs_or_unsupported',boardCoverage,greenhouseDetailCursors:cursors,retryAt};
 }
 async function enqueueWatchCompanies(userId,{companyIds,includeOutreach=false,dryRun=false}={}){
  const Company=require('../models/Company'),Prospect=require('../models/CompanyProspect');
@@ -302,7 +392,7 @@ async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests
   if(!task){if(reserved)await Config.updateOne({userId,requestsDay:requestDay},{$inc:{requestsUsed:-reserved}});break;}visited.push(task._id);
   const report=await collectCompanyJobs(task,{fetchPage,maxRequests:Math.min(12,maxRequests-result.requestsUsed),maxRuntimeSeconds:Math.max(1,maxRuntimeSeconds-(Date.now()-started)/1000),shouldStop:async()=>process.env.RESEARCH_STOP==='true'||(!dryRun&&!await Config.exists({userId,enabled:true}))});
   if(!dryRun&&reserved>report.requestsUsed)await Config.updateOne({userId,requestsDay:requestDay},{$inc:{requestsUsed:-(reserved-report.requestsUsed)}});
-  result.requestsUsed+=report.requestsUsed;result.jobsFound+=report.jobs.length;result.companies.push({company:task.company,domain:task.domain,requestsUsed:report.requestsUsed,jobsFound:report.jobs.length,status:report.status,errors:report.errors});
+  result.requestsUsed+=report.requestsUsed;result.jobsFound+=report.jobs.length;result.companies.push({company:task.company,domain:task.domain,requestsUsed:report.requestsUsed,jobsFound:report.jobs.length,status:report.status,boardCoverage:report.boardCoverage,errors:report.errors});
   if(dryRun)continue;
   const owned=()=>({_id:task._id,leaseToken:token,leaseUntil:{$gt:clock()}});
   if(process.env.RESEARCH_STOP==='true'||!await Config.exists({userId,enabled:true})){await Task.updateOne(owned(),{$set:{state:'queued'},$unset:{leaseToken:1,leaseUntil:1}});result.status='stopped';break;}
@@ -336,7 +426,15 @@ async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests
     await Task.updateOne(owned(),{$set:stopped?{contactLastError:'Contact research stopped'}:{lastContactScanAt:clock(),contactLastError:''}});
    }catch(error){await Task.updateOne(owned(),{$set:{contactLastError:String(error.message).slice(0,500)}});}
   }
-  const finished=clock();const completion=await Task.updateOne(owned(),{$set:{state:report.errors.length&&!report.jobs.length?'failed':'complete',lastScannedAt:finished,nextScanAt:new Date(+finished+INTERVAL_MS),lastRequests:report.requestsUsed,lastFound:report.jobs.length,lastError:report.errors.join('; ').slice(0,1500)},$unset:{leaseToken:1,leaseUntil:1}});if(!completion.matchedCount)result.status='lease_lost';
+  const finished=clock();
+  const completion=await Task.updateOne(owned(),{$set:{
+   state:report.errors.length&&!report.jobs.length&&!report.boardCoverage?'failed':'complete',
+   lastScannedAt:finished,nextScanAt:new Date(Math.max(+finished+INTERVAL_MS,report.retryAt || 0)),
+   lastRequests:report.requestsUsed,lastFound:report.jobs.length,lastError:report.errors.join('; ').slice(0,1500),
+   lastScanStatus:report.status,lastBoardCoverage:report.boardCoverage ?? null,
+   ...(report.greenhouseDetailCursors?{greenhouseDetailCursors:report.greenhouseDetailCursors}:{})
+  },$unset:{leaseToken:1,leaseUntil:1}});
+  if(!completion.matchedCount)result.status='lease_lost';
  }
  if(dryRun&&maxRequests>result.requestsUsed)await Config.updateOne({userId,requestsDay:dryDay},{$inc:{requestsUsed:-(maxRequests-result.requestsUsed)}});
  if(!dryRun)await Config.updateOne({userId},{$set:{lastRunAt:new Date(),lastError:result.status==='complete'?'':result.status}});
