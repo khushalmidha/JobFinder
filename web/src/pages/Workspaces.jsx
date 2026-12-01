@@ -4,7 +4,8 @@ const Dashboard = lazy(() => import('./Dashboard'));
 const JobHunter = lazy(() => import('./JobHunter'));
 
 export function Workspace({ area }) {
-  return area === 'hiring' ? <JobHunter /> : <Dashboard />;
+  const { state } = useLocation();
+  return area === 'hiring' ? <JobHunter /> : <Dashboard key={state?.employer ? JSON.stringify([state.employer, state.jobUrl, state.role]) : 'all-contacts'} />;
 }
 
 export function LegacyWorkspaceLink({ path }) {

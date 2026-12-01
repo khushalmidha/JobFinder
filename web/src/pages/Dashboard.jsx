@@ -508,7 +508,9 @@ const Dashboard = () => {
             )}
           </div>
           {linkedEmployer && <p className="mt-2 text-sm text-zinc-300">
-            {linkedJob.employer} · {linkedJob.role} <Link className="ml-2 text-yellow-300 underline" to="/jobs">Back to Jobs</Link>
+            {linkedJob.employer} · {linkedJob.role}
+            <Link className="ml-2 text-yellow-300 underline" to="/">All contacts</Link>
+            <Link className="ml-2 text-yellow-300 underline" to="/jobs">Back to Jobs</Link>
           </p>}
           <div className="mt-3 space-y-2">
             <ContactDiscoveryStatus />
