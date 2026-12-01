@@ -2,29 +2,42 @@ import { answerScope } from '../utils/formFillerCore.js';
 
 const limit = 10 * 1024 * 1024;
 const resumeLabel = /^(?:(?:upload|attach|add|select|choose) (?:your )?)?(?:r[eé]sum[eé]|cv|curriculum vitae)(?:\s*(?:\/|or)\s*(?:r[eé]sum[eé]|cv|curriculum vitae))?(?:\s*\([^)]*\))?\s*[:*]?$/i;
-const filenamePattern = /\.pdf(?:\s|$)/i;
+const filenamePattern = /(?:^|[\s"'([:])[\p{L}\p{N}_][\p{L}\p{N}_.-]*\.pdf(?=$|[\s"')\]:.,])/iu;
+const uploadAction = /^(?:upload|attach|add|select|choose|browse|replace)\b/i;
+
+function visible(element) {
+  return element.getClientRects().length && !element.closest('[hidden], [aria-hidden="true"], [inert]');
+}
 
 function nearbyResumeLabel(input) {
-  const own = [...input.labels].map(label => label.textContent.trim());
+  const labels = [...input.labels];
   const refs = (input.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
-  const aria = input.getAttribute('aria-label') || refs.map(id => input.ownerDocument.getElementById(id)?.textContent.trim() || '').join(' ');
+  const references = refs.map(id => input.getRootNode().getElementById?.(id)).filter(Boolean);
+  const aria = references.map(label => label.textContent.trim()).join(' ') || input.getAttribute('aria-label') || '';
+  const explicit = [...labels.map(label => label.textContent.trim()), aria].filter(Boolean);
+  if (explicit.length && !explicit.some(label => resumeLabel.test(label))) return null;
   for (let node = input.parentElement, depth = 0; node && depth < 5 && !node.matches('form, main, body'); node = node.parentElement, depth++) {
     if (node.querySelectorAll('input[type="file"]').length !== 1) break;
-    const nearby = [...node.querySelectorAll('label, legend')].map(label => label.textContent.trim());
-    if ([...own, aria, ...nearby].some(label => resumeLabel.test(label))) return node;
+    const nearby = [...node.querySelectorAll('label:not([for]), legend')].filter(label =>
+      (!label.control || label.control === input) && resumeLabel.test(label.textContent.trim()) && visible(label));
+    if (!explicit.length && !nearby.length) continue;
+    const renderedLabel = [...labels, ...references, ...nearby].some(label => node.contains(label) && visible(label));
+    const uploadControl = [...node.querySelectorAll('button, [role="button"]')].some(button =>
+      visible(button) && uploadAction.test((button.getAttribute('aria-label') || button.textContent).trim()));
+    if (renderedLabel || uploadControl || (visible(input) && !labels.length && !references.length)) return node;
   }
-  return [...own, aria].some(label => resumeLabel.test(label)) && input.form?.querySelectorAll('input[type="file"]').length === 1
+  return explicit.length && visible(input) && input.form?.querySelectorAll('input[type="file"]').length === 1
     ? input.form : null;
 }
 
 export function findResumeTarget(document) {
   const candidates = [];
   for (const input of document.querySelectorAll('input[type="file"]')) {
-    if (input.disabled) continue;
+    if (input.matches(':disabled, [aria-disabled="true"]')) continue;
     const accepted = input.accept.toLowerCase().split(',').map(value => value.trim()).filter(Boolean);
     if (accepted.length && !accepted.some(value => ['.pdf', 'application/pdf', 'application/*', '*/*'].includes(value))) continue;
     const wrapper = nearbyResumeLabel(input);
-    if (!wrapper || wrapper.closest('[hidden], [aria-hidden="true"], [inert]') || !wrapper.getClientRects().length) continue;
+    if (!wrapper || !visible(wrapper)) continue;
     candidates.push({ input, wrapper, scope: answerScope(input) });
   }
   if (candidates.length !== 1) throw new Error('Could not identify one resume field that accepts PDF. Use the form’s upload control.');

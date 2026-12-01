@@ -1,3 +1,14 @@
+export async function getApplicationTab() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (params.has('tab')) {
+    const tab = await chrome.tabs.get(Number(params.get('tab')));
+    if (!tab.url || new URL(tab.url).origin !== params.get('origin')) throw new Error('The application tab changed. Open Smart Apply from the form again.');
+    return tab;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab;
+}
+
 export async function sendToApplicationTab(tab, request) {
   const url = new URL(tab.url);
   if (!['http:', 'https:'].includes(url.protocol) || /(^|\.)linkedin\.com$/i.test(url.hostname))

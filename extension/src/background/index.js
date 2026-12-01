@@ -10,6 +10,13 @@ chrome.runtime.onInstalled.addListener(() => {
 
 // Message listener for coordinating content script, popup, and backend
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (request.action === 'JF_OPEN_TOOLS') {
+    if (sender.id !== chrome.runtime.id || !sender.tab?.id || sender.frameId !== 0) return false;
+    const binding = new URLSearchParams({ tab: String(sender.tab.id), origin: new URL(sender.url).origin });
+    chrome.windows.create({ url: chrome.runtime.getURL('index.html') + '#' + binding, type: 'popup', width: 480, height: 680 })
+      .then(() => sendResponse({ success: true }), () => sendResponse({ success: false }));
+    return true;
+  }
   if (request.action === 'JF_DRAFT_FIELDS') {
     if (sender.id !== chrome.runtime.id || !sender.tab?.id || sender.frameId !== 0) return false;
     chrome.storage.local.get(draftSettingsKey)

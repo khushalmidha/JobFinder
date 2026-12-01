@@ -1,4 +1,4 @@
-export function createFormNotice(onFill, onReview) {
+export function createFormNotice(onFill, onReview, onStop, onTools) {
   const host = document.createElement('div');
   host.dataset.jobfinderUi = '';
   const root = host.attachShadow({ mode: 'open' });
@@ -17,6 +17,8 @@ export function createFormNotice(onFill, onReview) {
     p { margin: 5px 0 10px; color: #e4e4e7; line-height: 1.4; }
     button { cursor: pointer; font: inherit; }
     .action { border: 0; border-radius: 6px; padding: 6px 10px; background: #facc15; color: #18181b; font-weight: 650; }
+    .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .secondary { color: #e4e4e7; background: transparent; border: 1px solid #52525b; border-radius: 6px; padding: 5px 8px; }
     .close { position: absolute; top: 8px; right: 8px; border: 0; background: transparent; color: white; font-size: 19px; }
     button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
   `);
@@ -36,15 +38,29 @@ export function createFormNotice(onFill, onReview) {
   const action = document.createElement('button');
   action.className = 'action';
   action.type = 'button';
+  const secondary = (text, handler) => {
+    const button = document.createElement('button');
+    button.className = 'secondary';
+    button.type = 'button';
+    button.textContent = text;
+    button.onclick = event => { if (event.isTrusted) handler(); };
+    return button;
+  };
+  const again = secondary('Fill again', onFill);
+  const tools = secondary('Profile & tools', onTools);
+  const controls = document.createElement('div');
+  controls.className = 'controls';
+  controls.append(action, again, tools);
   const close = document.createElement('button');
   close.className = 'close';
   close.type = 'button';
   close.setAttribute('aria-label', 'Dismiss Smart Apply');
   close.textContent = '×';
   close.onclick = () => host.remove();
-  card.append(title, message, feedback, meter, action, close);
+  card.append(title, message, feedback, meter, controls, close);
   root.append(card);
   return {
+    open() { if (!host.isConnected) document.body.append(host); },
     feedback(text) {
       feedback.textContent = text;
       feedback.hidden = !text;
@@ -60,9 +76,15 @@ export function createFormNotice(onFill, onReview) {
       } else {
         meter.removeAttribute('value');
       }
-      action.hidden = !nextAction;
-      action.textContent = nextAction === 'review' ? 'Go to first field' : 'Fill this form';
-      action.onclick = nextAction === 'review' ? onReview : onFill;
+      action.hidden = !nextAction && phase !== 'running';
+      again.hidden = phase === 'running' || nextAction === 'fill';
+      action.textContent = phase === 'running' ? 'Stop' : nextAction === 'review' ? 'Go to first field' : 'Fill this form';
+      action.onclick = event => {
+        if (!event.isTrusted) return;
+        if (phase === 'running') onStop();
+        else if (nextAction === 'review') onReview();
+        else onFill();
+      };
       if (fresh && !host.isConnected) document.body.append(host);
     }
   };

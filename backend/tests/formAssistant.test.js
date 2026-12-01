@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
-const { FormFillSession, classifyQuestion, extractQuestionContext, collectFields } = require('../../extension/src/utils/formFillerCore.js');
+const { FormFillSession, classifyQuestion, extractQuestionContext, collectFields, submittedFieldValue } = require('../../extension/src/utils/formFillerCore.js');
+const { findResumeTarget } = require('../../extension/src/content/resumeAttachment.js');
 const profile = { firstName: 'Example', lastName: 'Applicant', fullName: 'Example Applicant', email: 'applicant@example.org', graduationYear: '2027', location: { country: 'India', state: 'Karnataka' } };
 
 test('confirmed experience and internship duration fill compatible controls only', async () => {
@@ -123,4 +124,103 @@ test('native radio groups use exact labels, preserve prior selections, and hidde
   assert.equal(document.querySelector('[aria-label="First name"]').value,'');
   document.querySelector('[value="ca"]').checked=true;assert.equal(session.scan(profile).fields[0].action,'preserve');await session.fill();
   assert.equal(document.querySelector('[value="ca"]').checked,true);
+});
+
+test('editable dropdown waits for an exact query result and uses the committed label', async () => {
+  const { document } = new JSDOM(`
+    <span id="question">City</span><input id="city" role="combobox" aria-labelledby="question city" aria-controls="cities" aria-autocomplete="list" aria-expanded="true">
+    <div id="cities" role="listbox"><div role="option">Mumbai</div></div>`).window;
+  const city = document.querySelector('#city');
+  const cities = document.querySelector('#cities');
+  const queries = [];
+  city.addEventListener('input', () => {
+    queries.push(city.value);
+    setTimeout(() => {
+      cities.innerHTML = '<div role="option">Pune</div>';
+      cities.firstElementChild.onclick = () => {
+        city.value = 'Pune';
+        city.dataset.value = 'city-123';
+        city.setAttribute('aria-expanded', 'false');
+        cities.hidden = true;
+      };
+    }, 50);
+  });
+  const result = await new FormFillSession(document).fillStep({ location: { city: 'Pune' } });
+  assert.deepEqual(queries, ['Pune']);
+  assert.equal(result.fields.length, 1);
+  assert.equal(result.fields[0].context.labelText, 'City');
+  assert.equal(result.filledCount, 1);
+  assert.equal(city.dataset.value, 'city-123');
+  assert.equal(submittedFieldValue(city), 'Pune');
+});
+
+test('an uncommitted typeahead query is cleared so the field can be retried', async () => {
+  const { document } = new JSDOM(`
+    <input id="city" role="combobox" aria-label="City" aria-controls="cities">
+    <div id="cities" role="listbox" hidden><div role="option">Pune</div></div>`).window;
+  const city = document.querySelector('#city');
+  const cities = document.querySelector('#cities');
+  city.addEventListener('input', () => { cities.hidden = !city.value; });
+  const session = new FormFillSession(document);
+  const settings = { location: { city: 'Pune' } };
+  const result = await session.fillStep(settings);
+  assert.equal(result.filledCount, 0);
+  assert.equal(result.fields[0].outcome, 'needs_review');
+  assert.equal(city.value, '');
+  assert.equal(session.scan(settings).fields[0].action, 'fill');
+});
+
+test('custom dropdown verification reads the visible selection when the stored value is a code', async () => {
+  const { document } = new JSDOM(`
+    <span id="question">Country</span><button type="button" id="country" aria-haspopup="listbox" aria-labelledby="question country" aria-controls="countries">Select</button>
+    <div id="countries" role="listbox" hidden><div role="option">India</div></div>`).window;
+  const button = document.querySelector('#country');
+  const listbox = document.querySelector('#countries');
+  button.onclick = () => { listbox.hidden = false; };
+  listbox.firstElementChild.onclick = () => {
+    button.dataset.value = 'IN';
+    button.textContent = 'India';
+    listbox.hidden = true;
+  };
+  const session = new FormFillSession(document);
+  assert.equal((await session.fillStep(profile)).filledCount, 1);
+  assert.equal(session.scan(profile).fields[0].before, 'India');
+});
+
+test('grouped radios include eligible controls associated by form ID and exclude hidden or disabled duplicates', async () => {
+  const { document } = new JSDOM(`
+    <form id="application"><fieldset><legend>Country</legend>
+      <label hidden><input type="radio" name="country" value="hidden">India</label>
+      <label><input type="radio" name="country" value="disabled" disabled>India</label>
+      <label><input type="radio" name="country" value="ca">Canada</label>
+    </fieldset></form>
+    <label><input type="radio" name="country" value="in" form="application">India</label>`).window;
+  const result = await new FormFillSession(document).fillStep(profile);
+  assert.equal(result.fields.length, 1);
+  assert.deepEqual(result.fields[0].context.options, ['Canada', 'India']);
+  assert.equal(result.filledCount, 1);
+  assert.equal(document.querySelector('[value="in"]').checked, true);
+});
+
+test('verification fields and values marked invalid by the site require review', async () => {
+  const { document } = new JSDOM(`
+    <input id="verification" aria-label="Email" autocomplete="one-time-code">
+    <input id="email" aria-label="Email" aria-invalid="true">`).window;
+  const result = await new FormFillSession(document).fillStep(profile);
+  assert.equal(result.fields[0].decision.type, 'VERIFICATION');
+  assert.equal(document.querySelector('#verification').value, '');
+  assert.equal(result.fields[1].outcome, 'needs_review');
+  assert.equal(result.filledCount, 0);
+});
+
+test('resume attachment resolves a visible upload proxy without treating a different file field as the resume', () => {
+  const { document, HTMLElement } = new JSDOM(`
+    <form><div><label for="statement">Cover letter</label><label>Résumé</label><input type="file" id="statement" accept=".pdf"></div>
+      <div><label>CV / Résumé *</label><div><input type="file" id="resume" accept="application/pdf" hidden><button type="button">Add file</button></div></div>
+      <div hidden><label for="hidden-resume">Upload CV</label><input type="file" id="hidden-resume" accept=".pdf"></div>
+    </form>`).window;
+  HTMLElement.prototype.getClientRects = function () { return this.closest('[hidden]') ? [] : [{}]; };
+  const target = findResumeTarget(document);
+  assert.equal(target.input.id, 'resume');
+  assert.match(target.wrapper.textContent, /CV \/ Résumé/);
 });

@@ -22,6 +22,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
   let fillBusy = false;
   let stopRequested = false;
   let latestRun = null;
+  let runUrl = '';
   let progress = null;
   let activeProfile = null;
   let submitGesture = null;
@@ -85,6 +86,13 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
         (item.action === 'needs_review' || item.outcome === 'needs_review' || item.decision.type === 'REVIEW_DRAFT'));
       row?.element.scrollIntoView({ block: 'center' });
       row?.element.focus({ preventScroll: true });
+    },
+    () => { stopRequested = true; session.stop(); },
+    async () => {
+      try {
+        if ((await chrome.runtime.sendMessage({ action: 'JF_OPEN_TOOLS' }))?.success) return;
+      } catch { /* Surface an actionable error in the form. */ }
+      notice.feedback('Could not open profile tools. Reload the tab and try again.');
     }
   );
   function startFill(detached, respond) {
@@ -96,6 +104,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
     latestRun = null;
     stopRequested = false;
     const url = location.href;
+    runUrl = url;
     notice.feedback('');
     showProgress(null);
     const run = async () => {
@@ -195,26 +204,18 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
     if (detached) { respond(status()); return false; }
     return true;
   }
-  function offerFill() {
-    if (fillBusy || latestRun) return true;
-    const fields = collectFields(document).map(extractQuestionContext);
-    const labels = fields.map(field => field.labelText).join(' ');
-    if (location.hostname !== 'binary.so' &&
-        !/application|apply|careers|intern|engineer|job/i.test(document.title + ' ' + (document.querySelector('h1')?.textContent || ''))) return false;
-    if (fields.length < 3 || !/name|email|phone|resume|résumé|degree|work experience/i.test(labels)) return false;
-    notice.show({ title: 'Smart Apply · Ready', phase: 'ready', text: 'Fill supported fields from your reviewed profile?', nextAction: 'fill', fresh: true });
-    return true;
-  }
-  chrome.storage.local.get('candidateProfileReviewed').then(({ candidateProfileReviewed }) => {
-    if (!candidateProfileReviewed || offerFill()) return;
-    // Client-rendered portals may add the form shortly after document_idle.
-    let checks = 0;
-    const timer = setInterval(() => { if (offerFill() || ++checks >= 10) clearInterval(timer); }, 750);
-  }).catch(() => { /* Extension reloaded while this document was open. */ });
-
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return false;
-    if (request.action === 'ANALYZE_PAGE') {
+    if (request.action === 'JF_SHOW_PANEL') {
+      if (!fillBusy && (!latestRun || runUrl !== location.href)) {
+        latestRun = null;
+        notice.feedback('');
+        notice.show({ title: 'Smart Apply · Ready', phase: 'ready', text: 'Fill this step using your reviewed profile.', nextAction: 'fill' });
+        if (request.start) return startFill(true, respond);
+      }
+      notice.open();
+      respond({ success: true });
+    } else if (request.action === 'ANALYZE_PAGE') {
       respond({ hasForm: collectFields(document).length > 0, formFieldsCount: collectFields(document).length, title: document.title });
     } else if (request.action === 'JF_STATUS') {
       respond(status());

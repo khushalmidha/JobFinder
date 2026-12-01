@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { normalizeProfile, rememberAnswer } from '../utils/candidateProfile.js';
 import { formDraftPayload } from '../utils/formDraftPayload.js';
 import { resumeAnswerDraft } from '../utils/resumeAnswerDraft.js';
-import { sendToApplicationTab } from '../utils/applicationTab.js';
+import { getApplicationTab, sendToApplicationTab } from '../utils/applicationTab.js';
 import { defaultResumeKey, forgetProfileLink, linkMemoryKeys, readSmartApplyPreferences, rememberLinkPreference } from '../utils/profileMemory.js';
 
 const exampleProfile = { fullName: '', firstName: '', lastName: '', email: '', phoneRaw: '', college: '', degree: '', major: '', cgpa: '', graduationYear: '', location: { city: '', state: '', country: '' }, links: { github: '', linkedin: '', portfolio: '' }, provenance: {}, supportingEvidence: [], companyFacts: [] };
@@ -12,8 +12,7 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
   const [profileText, setProfileText] = useState(JSON.stringify(exampleProfile, null, 2));
   const [confirmed, setConfirmed] = useState(false);
   const [fillOnOpen, setFillOnOpen] = useState(false);
-  const [ready, setReady] = useState(false);
-  const autoStarted = useRef(false);
+
   const [report, setReport] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -40,7 +39,7 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
       if (data.candidateProfile) setProfileText(JSON.stringify(data.candidateProfile, null, 2));
       setConfirmed(!!data.candidateProfileReviewed);
       setFillOnOpen(data.smartApplyFillOnOpen === true);
-      setReady(true);
+
     });
   }, []);
   useEffect(() => {
@@ -56,10 +55,10 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
     return () => { closed = true; chrome.storage.onChanged.removeListener(changed); };
   }, []);
   useEffect(() => {
-    if (!ready || autoStarted.current || !chrome.extension.getViews({ type: 'popup' }).includes(window)) return;
-    autoStarted.current = true;
-    void command('JF_STATUS', confirmed && fillOnOpen);
-  }, [ready, confirmed, fillOnOpen]);
+    if (!new URLSearchParams(location.hash.slice(1)).has('tab')) return;
+
+    void command('JF_STATUS');
+  }, []);
   useEffect(() => {
     if (runningTab === null) return;
     let cancelled = false;
@@ -116,7 +115,7 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
     setBusy(true);
     setError('');
     try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tab = await getApplicationTab();
       if (!tab?.id || !tab.url) throw new Error('Open the completed application form first.');
       const response = await sendToApplicationTab(tab, { action: 'JF_READ_FORM_DETAILS' });
       if (!response?.success) throw new Error(response?.error || 'No profile details found.');
@@ -151,11 +150,11 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
     setReport(result);
     if (!result.fields?.length && result.state !== 'STOPPED') setError('No supported fields found. Open the application form and try again.');
   }
-  async function command(action, startIfNew = false, scope) {
+  async function command(action, scope) {
     setBusy(true);
     setError('');
     try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tab = await getApplicationTab();
       const tabId = action === 'JF_STOP' ? runningTab ?? tab?.id : tab?.id;
       if (!tabId || !/^https?:/.test(tab.url || '')) {
         if (action === 'JF_STATUS') return;
@@ -164,10 +163,7 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
       if (/(^|\.)linkedin\.com$/i.test(new URL(tab.url).hostname)) throw new Error('LinkedIn is manual only.');
       const target = tabId === tab.id ? tab : await chrome.tabs.get(tabId);
       const send = name => sendToApplicationTab(target, { action: name, scope });
-      let response = await send(action);
-      if (action === 'JF_STATUS' && startIfNew && !response?.running && !response?.result) {
-        response = await send('JF_START_FILL');
-      }
+      const response = await send(action);
       if (!response?.success) throw new Error(response?.error || 'Reload this page after updating the extension.');
       if (response.running) {
         setReport(null);
@@ -190,7 +186,7 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
     try {
       if (!/\.pdf$/i.test(file.name) || file.size > 10 * 1024 * 1024 || await file.slice(0, 5).text() !== '%PDF-')
         throw new Error('Choose a valid PDF under 10 MB.');
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tab = await getApplicationTab();
       let target;
       if (tab?.id && /^https?:/.test(tab.url || '')) {
         try { target = await sendToApplicationTab(tab, { action: 'JF_RESUME_TARGET' }); }
@@ -233,7 +229,7 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
     setBusy(true);
     setResumeStatus('Selecting the PDF on this form…');
     try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tab = await getApplicationTab();
       if (tab?.id !== resume.tabId || tab.url !== resume.url) throw new Error('The active form changed. Choose the PDF again.');
       const encoded = await encodeResume(resume.file);
       const result = await sendToApplicationTab(tab, { action: 'JF_ATTACH_RESUME',
@@ -309,7 +305,7 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
         onChange={event => saveExperienceDefault(event.target.checked)} /> Use 0 years for experience questions</label>
       <label className="block"><input type="checkbox" checked={fillOnOpen} onChange={async event => {
         const enabled = event.target.checked;
-        autoStarted.current = true;
+
         try {
           await chrome.storage.local.set({ smartApplyFillOnOpen: enabled });
           setFillOnOpen(enabled);
@@ -349,7 +345,7 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
         {field.action !== 'preserve' && <p>{field.reason || field.decision.reason}</p>}
         {field.action === 'needs_review' && field.decision.type === 'WRITTEN_ANSWER' &&
           <button type="button" className="underline" disabled={working} onClick={() => openDraft(field)}>Draft with AI</button>}
-        {field.action === 'needs_review' && !['LEGAL_CONSENT_OR_TERMS', 'VERIFICATION', 'MANUAL_UPLOAD'].includes(field.decision.type) && <AnswerEditor field={field} onSave={saveAnswer} disabled={working} onReadChoices={() => command('JF_READ_CHOICES', false, field.context.scope)}
+        {field.action === 'needs_review' && !['LEGAL_CONSENT_OR_TERMS', 'VERIFICATION', 'MANUAL_UPLOAD'].includes(field.decision.type) && <AnswerEditor field={field} onSave={saveAnswer} disabled={working} onReadChoices={() => command('JF_READ_CHOICES', field.context.scope)}
           draft={confirmed && reviewedProfile && field.decision.type === 'WRITTEN_ANSWER' ? resumeAnswerDraft(field.context, reviewedProfile) : null} />}
       </li>)}</ul>
     </div>}
