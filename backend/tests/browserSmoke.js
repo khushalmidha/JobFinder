@@ -165,15 +165,20 @@ async function main() {
     const extensionId=new URL(worker.url()).host;
     const fixture=await context.newPage();await fixture.goto(base+'/fixture');
     const popup=await context.newPage();await popup.goto(`chrome-extension://${extensionId}/index.html`);
-    await popup.waitForFunction(async url => {
-      const [tab] = await chrome.tabs.query({ url });
-      try { return (await chrome.tabs.sendMessage(tab.id, { action: 'JF_STATUS' }, { frameId: 0 }))?.success; }
-      catch { return false; }
-    }, fixture.url());
     const result=await popup.evaluate(async({base})=>{
       await chrome.storage.local.set({candidateProfileReviewed:true,candidateProfileVersion:1,candidateProfile:{firstName:'Example',email:'applicant@example.org',location:{country:'India',state:'Karnataka'}}});
       const [tab]=await chrome.tabs.query({url:base+'/fixture'});
-      const preview=await chrome.tabs.sendMessage(tab.id,{action:'JF_PREVIEW'},{frameId:0});
+      // The document can finish loading before the packaged content module registers its listener.
+      const deadline = Date.now() + 10000;
+      let preview;
+      while (!preview) {
+        try { preview = await chrome.tabs.sendMessage(tab.id, {action:'JF_PREVIEW'}, {frameId:0}); }
+        catch (error) { if (!/Receiving end does not exist/.test(error.message) || Date.now() >= deadline) throw error; }
+        if (!preview) {
+          if (Date.now() >= deadline) throw new Error('Initial fixture preview unavailable');
+          await new Promise(resolve => setTimeout(resolve, 75));
+        }
+      }
       const [fill,duplicateFill]=await Promise.all([
         chrome.tabs.sendMessage(tab.id,{action:'JF_FILL'},{frameId:0}),
         chrome.tabs.sendMessage(tab.id,{action:'JF_FILL'},{frameId:0})
