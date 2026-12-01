@@ -302,7 +302,7 @@ const Popup = ({ launchError }) => {
 
 async function launch() {
   let launchError = '';
-  if (chrome.extension.getViews({ type: 'popup' }).includes(window)) {
+  if (!new URLSearchParams(location.hash.slice(1)).has('tab') && chrome.extension.getViews({ type: 'popup' }).includes(window)) {
     try {
       const tab = await getApplicationTab();
       const url = new URL(tab.url);

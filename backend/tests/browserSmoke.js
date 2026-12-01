@@ -323,6 +323,19 @@ async function main() {
     await first.getByText('Fill done · Review needed', { exact: true }).waitFor();
     await first.getByRole('button', { name: 'Go to first field' }).click();
     assert.equal(await first.locator('#years').evaluate(el => el === document.activeElement), true);
+    const toolsPage = context.waitForEvent('page');
+    await first.getByRole('button', { name: 'Profile & tools' }).click();
+    const boundTools = await toolsPage;
+    await boundTools.getByRole('button', { name: 'Preview only' }).waitFor();
+    const boundUrl = await boundTools.evaluate(async () => {
+      const tabId = Number(new URLSearchParams(location.hash.slice(1)).get('tab'));
+      return (await chrome.tabs.get(tabId)).url;
+    });
+    assert.equal(boundUrl, first.url());
+    await second.bringToFront();
+    await boundTools.getByRole('button', { name: 'Preview only' }).click();
+    await boundTools.getByText(/Preview · 0 verified fills/).waitFor();
+    await boundTools.close();
     assert.equal(submissions, 0);
     await Promise.all([first.close(), second.close(), recoveredPopup.close()]);
     console.log('PASS: per-tab progress bar, persistent result after tab switches, Binary-style controls and zero submits');
