@@ -89,8 +89,9 @@ export default function JobsBoard() {
         </article>)}
       </> : <>
         {tab==='matching'&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {Object.entries(jobFilters).map(([field,[label,options]])=><label key={field} className="grid gap-1 text-sm text-zinc-400">{label}
-            <select className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-100" value={filters[field]||''}
+          {Object.entries(jobFilters).map(([field,[label,options]])=><div key={field} className="grid gap-1 text-sm text-zinc-400">
+            <label htmlFor={'job-filter-'+field}>{label}</label>
+            <select id={'job-filter-'+field} className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-100" value={filters[field]||''}
               onChange={event=>{
                 const value=event.target.value;
                 setFilters(current=>Object.fromEntries(Object.entries({...current,[field]:value}).filter(([,entry])=>entry)));
@@ -98,7 +99,7 @@ export default function JobsBoard() {
               }}>
               <option value="">All</option>{Object.entries(options).map(([key,text])=><option key={key} value={key}>{text}</option>)}
             </select>
-          </label>)}
+          </div>)}
         </div>}
         {loading&&<p role="status" className="p-4 text-sm text-zinc-400">Loading jobs…</p>}
         {!loading&&!data.jobs.length&&!error&&<p className="rounded-xl border border-zinc-800 p-5 text-sm text-zinc-400">
