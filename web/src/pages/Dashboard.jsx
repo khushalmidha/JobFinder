@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import api from '../services/api';
 import { Search, Mail, Filter, AlertCircle, Briefcase, ChevronDown, ChevronUp, Download, Play, Pause, RefreshCw, Trash2, Sparkles, CheckCircle2, ShieldCheck, XCircle, AlertTriangle, RotateCcw, ArrowRightLeft, X, FileText, Copy } from 'lucide-react';
 import ComposePanel from '../components/ComposePanel';
@@ -8,19 +8,36 @@ import MailboxMonitor from '../components/MailboxMonitor';
 import PeopleResearch from '../components/PeopleResearch';
 import { contactRole, contactTypes } from '../services/contactTypes';
 
+const companyKey = value => String(value || '').trim().toLowerCase();
+function outreachRelevance(contact) {
+  const kind = contactRole(contact);
+  const source = contact.verificationStatus === 'publicly_sourced' || contact.mailboxVerified || contact.ownerVerifiedAt ? 1 : 0;
+  if (kind === 'recruiter' && /\b(?:campus|university|early[- ]careers?|graduate)\b/i.test(contact.role || ''))
+    return { score: 10 + source, reason: 'Early-career recruiting' };
+  const order = {
+    recruiter: [8, 'Recruiting'],
+    hiring_manager: [6, 'Hiring manager'],
+    role_inbox: [4, 'Shared recruiting inbox'],
+    engineer: [2, 'Engineering referral contact']
+  };
+  const [score, reason] = order[kind] || [0, 'Role unclassified'];
+  return { score: score + source, reason };
+}
+
 const Dashboard = () => {
   const { state: linkedJob } = useLocation();
+  const linkedEmployer = companyKey(linkedJob?.employer);
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState(() => linkedJob?.employer || '');
+  const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState('unverified');
   const [kindFilter,setKindFilter]=useState('');
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [showCompose, setShowCompose] = useState(false);
   const [composeData, setComposeData] = useState({ ids: [], jobLink: '' });
   const [error, setError] = useState('');
-  const [jobLinks, setJobLinks] = useState(() => linkedJob?.employer ? { [linkedJob.employer]: linkedJob.jobUrl || '' } : {}); // { companyName: 'jobLink' }
-  const [roles, setRoles] = useState(() => linkedJob?.employer ? { [linkedJob.employer]: linkedJob.role || '' } : {}); // { companyName: 'role' }
+  const [jobLinks, setJobLinks] = useState({});
+  const [roles, setRoles] = useState({});
   const [queueStatus, setQueueStatus] = useState({ pending: 0, size: 0, isPaused: false, limitFailedCount: 0 });
   const [blockedCompanies, setBlockedCompanies] = useState([]);
   const [companyToBlock, setCompanyToBlock] = useState(null);
@@ -319,8 +336,9 @@ const Dashboard = () => {
     return contact.mailboxVerified || contact.ownerVerifiedAt ? 'verified' : 'unverified';
   };
   const sectionCounts = { verified:0, unverified:0, blocked:0 };
-  for (const contact of contacts) sectionCounts[contactSection(contact)]++;
-  const filteredContacts = contacts.filter(contact => {
+  const employerContacts = linkedEmployer ? contacts.filter(contact => companyKey(contact.company) === linkedEmployer) : contacts;
+  for (const contact of employerContacts) sectionCounts[contactSection(contact)]++;
+  const filteredContacts = employerContacts.filter(contact => {
     if (contactSection(contact) !== activeTab) return false;
     const term = search.trim().toLowerCase();
     const kind = contactRole(contact);
@@ -328,6 +346,10 @@ const Dashboard = () => {
     if (term.startsWith('@')) return matchesRole && String(contact.email||'').toLowerCase().endsWith(term);
     return matchesRole && [contact.company,contact.hrName,contact.email,contact.role].some(value=>String(value||'').toLowerCase().includes(term));
   });
+  if (linkedEmployer && activeTab !== 'blocked')
+    filteredContacts.sort((a, b) => outreachRelevance(b).score - outreachRelevance(a).score);
+  const jobLinkFor = key => Object.hasOwn(jobLinks, key) ? jobLinks[key] : key === linkedEmployer ? linkedJob?.jobUrl || '' : '';
+  const roleFor = key => Object.hasOwn(roles, key) ? roles[key] : key === linkedEmployer ? linkedJob?.role || '' : '';
   const capitalizeCompany = (name) => {
     return name.split(' ').map(word => word ? word.charAt(0).toUpperCase() + word.slice(1) : '').join(' ');
   };
@@ -363,8 +385,8 @@ const Dashboard = () => {
     
     setComposeData({
       ids: idsToUse,
-      jobLink: jobLinks[company] || '',
-      role: roles[company] || ''
+      jobLink: jobLinkFor(companyKey(company)),
+      role: roleFor(companyKey(company))
     });
     setShowCompose(true);
   };
@@ -481,10 +503,13 @@ const Dashboard = () => {
             <h1 className="text-2xl font-bold text-zinc-100">Contacts by Company</h1>
             {!loading && contacts.length > 0 && (
               <span className="bg-zinc-800 text-yellow-500 text-xs px-2.5 py-1 rounded-full font-bold border border-yellow-500/20 shadow-sm">
-                {filteredContacts.length} {filteredContacts.length !== contacts.length ? `of ${contacts.length} ` : ''}Contacts
+                {filteredContacts.length} {filteredContacts.length !== employerContacts.length ? `of ${employerContacts.length} ` : ''}Contacts
               </span>
             )}
           </div>
+          {linkedEmployer && <p className="mt-2 text-sm text-zinc-300">
+            {linkedJob.employer} · {linkedJob.role} <Link className="ml-2 text-yellow-300 underline" to="/jobs">Back to Jobs</Link>
+          </p>}
           <div className="mt-3 space-y-2">
             <ContactDiscoveryStatus />
             <MailboxMonitor onScanned={() => fetchContacts(true)} />
@@ -790,7 +815,7 @@ const Dashboard = () => {
           </label>
           {activeTab !== 'blocked' && <button
             onClick={() => {
-              setComposeData({ ids: Array.from(selectedIds), jobLink: '', role: '' });
+              setComposeData({ ids: Array.from(selectedIds), jobLink: jobLinkFor(linkedEmployer), role: roleFor(linkedEmployer) });
               setShowCompose(true);
             }}
             disabled={selectedIds.size === 0}
@@ -914,8 +939,8 @@ const Dashboard = () => {
                       <input 
                         type="text" 
                         placeholder="Role (e.g. SDE 1)"
-                        value={roles[company] || ''}
-                        onChange={(e) => setRoles({ ...roles, [company]: e.target.value })}
+                        value={roleFor(companyKey(company))}
+                        onChange={(e) => setRoles({ ...roles, [companyKey(company)]: e.target.value })}
                         className="w-full pl-9 pr-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 focus:ring-2 focus:ring-yellow-500 outline-none text-sm text-zinc-200 placeholder:text-zinc-500"
                       />
                     </div>
@@ -924,8 +949,8 @@ const Dashboard = () => {
                       <input 
                         type="text" 
                         placeholder="Job ID or Link"
-                        value={jobLinks[company] || ''}
-                        onChange={(e) => setJobLinks({ ...jobLinks, [company]: e.target.value })}
+                        value={jobLinkFor(companyKey(company))}
+                        onChange={(e) => setJobLinks({ ...jobLinks, [companyKey(company)]: e.target.value })}
                         className="w-full pl-9 pr-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 focus:ring-2 focus:ring-yellow-500 outline-none text-sm text-zinc-200 placeholder:text-zinc-500"
                       />
                     </div>
@@ -934,7 +959,7 @@ const Dashboard = () => {
                       className="flex-shrink-0 flex items-center px-4 py-2 bg-yellow-500 text-zinc-950 hover:bg-yellow-400 rounded-lg font-bold transition-colors shadow-sm text-sm"
                     >
                       <Mail className="w-4 h-4 mr-2" />
-                      Send to Company
+                      {linkedEmployer ? 'Review outreach draft' : 'Send to Company'}
                     </button>
                     <button 
                       onClick={() => {
@@ -977,7 +1002,9 @@ const Dashboard = () => {
                           />
                         </td>
                         <td className="p-3 text-zinc-300 font-medium w-1/4"><span>{contact.hrName || 'Professional contact'}</span>{contact.mailboxVerified ? <span className="ml-2 text-xs text-emerald-300">Mailbox verified</span> : contact.ownerVerifiedAt ? <span className="ml-2 text-xs text-yellow-300">Personally checked</span> : null}{contact.inferenceFlag && <span className="ml-2 text-xs text-amber-300">Guessed · mailbox unverified</span>}{!contact.inferenceFlag&&contact.verificationStatus==='publicly_sourced'&&<span className="ml-2 text-xs text-zinc-500">{contact.deliverabilityStatus==='unverified'?'Public source · mailbox unverified':'Public source'}</span>}{contact.contactKind&&contact.contactKind!=='unknown'&&<span className="ml-2 text-xs text-zinc-500">{contactTypes.find(([type]) => type === contact.contactKind)?.[1]}</span>}{contact.source==='career_crawler'&&contact.contactKind!=='unknown'&&contact.role&&<span className="block text-xs text-zinc-500">{contact.role}</span>}</td>
-                        <td className="p-3 text-zinc-400 w-1/4">{contact.email}</td>
+                        <td className="p-3 text-zinc-400 w-1/4">{contact.email}
+                          {linkedEmployer && activeTab !== 'blocked' && <span className="block text-xs text-zinc-500">{outreachRelevance(contact).reason}</span>}
+                        </td>
                         <td className="p-3 w-1/4">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {contact.status === 'replied' || contact.status === 'reply_received' ? (

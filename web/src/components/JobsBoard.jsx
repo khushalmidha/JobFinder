@@ -4,7 +4,13 @@ import api from '../services/api';
 
 const control = 'rounded-lg border border-zinc-700 px-3 py-2 text-sm hover:border-yellow-400 disabled:opacity-50';
 const tabs = { matching: 'Matches', applied: 'Applied', notifications: 'Notifications' };
-const roleLabels = { software:'Software engineering', ai_ml:'AI / ML', quant:'Quant development' };
+const roleLabels = { software:'Software engineering', ai_ml:'AI / ML', quant:'Quant development', product:'Product' };
+const jobFilters = {
+  employmentType: ['Employment type', { full_time:'Full-time', internship:'Internship' }],
+  roleFamily: ['Role', roleLabels],
+  remoteEligibility: ['Remote eligibility', { india:'Explicitly India-remote', unknown:'India-remote eligibility unknown' }],
+  sponsorship: ['Visa sponsorship', { explicit:'Available', case_by_case:'Case by case', unavailable:'Unavailable', unknown:'Unknown' }]
+};
 const date = value => value ? new Date(value).toLocaleDateString('en-IN', {day:'numeric',month:'short',year:'numeric'}) : '';
 function officialUrl(value) {
   try { const url = new URL(value); return url.protocol === 'https:' ? url.href : null; }
@@ -13,7 +19,7 @@ function officialUrl(value) {
 
 export default function JobsBoard() {
   const [tab, setTab] = useState('matching');
-  const [type,setType] = useState('');
+  const [filters,setFilters] = useState({});
   const [page,setPage] = useState(1);
   const [data,setData] = useState({jobs:[],total:0,limit:50});
   const [notices,setNotices] = useState([]);
@@ -25,7 +31,7 @@ export default function JobsBoard() {
     let live=true;
     const refresh = async () => {
       try {
-        const {data:result}=await api.get('/career-watch/jobs',{params:{view:tab==='applied'?'applied':'matching',page,...(tab==='matching'&&type?{employmentType:type}:{})}});
+        const {data:result}=await api.get('/career-watch/jobs',{params:{view:tab==='applied'?'applied':'matching',page,...(tab==='matching'?filters:{})}});
         if(live){setData(result);setError('');}
       } catch (err) { if(live)setError(err.response?.data?.error || 'Could not load jobs.'); }
       finally { if(live)setLoading(false); }
@@ -35,7 +41,7 @@ export default function JobsBoard() {
     refresh();
     const timer=setInterval(()=>{if(!document.hidden)refresh();},60000);
     return()=>{live=false;clearInterval(timer);};
-  },[tab,type,page,change]);
+  },[tab,filters,page,change]);
   useEffect(()=>{
     let live=true;
     const refresh=()=>api.get('/career-watch/notifications?view=matching').then(({data:result})=>{
@@ -82,11 +88,18 @@ export default function JobsBoard() {
           <div className="flex flex-wrap gap-2">{officialUrl(notice.url)&&<a className={control} href={officialUrl(notice.url)} target="_blank" rel="noreferrer">View posting</a>}{!notice.readAt&&<button className={control} onClick={()=>markRead(notice)}>Mark notification read</button>}</div>
         </article>)}
       </> : <>
-        {tab==='matching'&&<label className="flex flex-wrap items-center gap-3 text-sm text-zinc-400">Employment type
-          <select className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-100" value={type} onChange={event=>{setType(event.target.value);setPage(1);}}>
-            <option value="">All</option><option value="full_time">Full-time</option><option value="internship">Internship</option>
-          </select>
-        </label>}
+        {tab==='matching'&&<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Object.entries(jobFilters).map(([field,[label,options]])=><label key={field} className="grid gap-1 text-sm text-zinc-400">{label}
+            <select className="min-w-0 rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-zinc-100" value={filters[field]||''}
+              onChange={event=>{
+                const value=event.target.value;
+                setFilters(current=>Object.fromEntries(Object.entries({...current,[field]:value}).filter(([,entry])=>entry)));
+                setPage(1);
+              }}>
+              <option value="">All</option>{Object.entries(options).map(([key,text])=><option key={key} value={key}>{text}</option>)}
+            </select>
+          </label>)}
+        </div>}
         {loading&&<p role="status" className="p-4 text-sm text-zinc-400">Loading jobs…</p>}
         {!loading&&!data.jobs.length&&!error&&<p className="rounded-xl border border-zinc-800 p-5 text-sm text-zinc-400">
           {tab==='applied'?'Jobs you mark as applied appear here.':'No open roles with explicit 2027 eligibility match yet. New matches appear after a scan.'}
@@ -98,12 +111,13 @@ export default function JobsBoard() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="break-words text-lg font-semibold">{job.title}</h2>
-                <p className="mt-1 text-sm text-zinc-400">{[job.company,job.location||'Remote from India',roleLabels[job.roleFamily]].filter(Boolean).join(' · ')}</p>
+                <p className="mt-1 text-sm text-zinc-400">{[job.company,job.location||(job.remoteEligibility==='india'?'Remote from India':'India · City unspecified'),roleLabels[job.roleFamily]].filter(Boolean).join(' · ')}</p>
               </div>
               <span className="rounded-md bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-300">{job.appliedAt?'Applied '+date(job.appliedAt):'2027 eligible'}</span>
             </div>
             <div className="mt-3 space-y-1 text-sm text-zinc-400">
               {job.evidence?.graduation&&<p>Employer evidence <span className="text-zinc-200">{job.evidence.graduation}</span></p>}
+              {job.evidence?.sponsorship&&<p>Visa sponsorship <span className="text-zinc-200">{job.evidence.sponsorship}</span></p>}
               {job.employmentType==='internship'&&<p>Six-month internship</p>}
               {job.validThrough&&<p>Application deadline {date(job.validThrough)}</p>}
               {evidence&&officialUrl(evidence.sourceUrl)&&<p><a className="underline" href={officialUrl(evidence.sourceUrl)} target="_blank" rel="noreferrer">{evidence.currency} {evidence.amount??[evidence.min,evidence.max].join('–')} / {evidence.period} · Posted pay</a></p>}
@@ -111,7 +125,7 @@ export default function JobsBoard() {
             <div className="mt-4 flex flex-wrap gap-2">
               {href&&<a className="rounded-lg bg-yellow-400 px-3 py-2 text-sm font-semibold text-zinc-950 hover:bg-yellow-300" href={href} target="_blank" rel="noreferrer">Open application</a>}
               <button type="button" className={control} disabled={busy} onClick={()=>classifyApplication(job,!job.appliedAt)}>{job.appliedAt?'Undo applied':'Mark applied'}</button>
-              {job.company&&<Link className={control} to="/" state={{employer:job.company,jobUrl:href,role:job.title}}>Company contacts</Link>}
+              {job.company&&<Link className={control} to="/" state={{employer:job.company,jobUrl:href,role:job.title}}>Find contacts for this opening</Link>}
             </div>
           </article>;
         })}

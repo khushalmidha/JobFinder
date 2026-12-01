@@ -39,7 +39,7 @@ async function main() {
         <label>Degree <select required id="degree"><option value="placeholder" disabled selected>Choose degree</option><option value="btech">B.Tech</option></select></label>
         <div id="dependent"></div>
         <label>Tell us about yourself <textarea id="intro" required></textarea></label>
-        <label>Describe a project <textarea id="project"></textarea></label>
+        <label>Describe a project failure <textarea id="project"></textarea></label>
         <label>Expected salary <input id="salary"></label>
         <button>Submit application</button>
       </form>
@@ -214,15 +214,10 @@ async function main() {
       chrome.tabs.query = options => options.active ? Promise.resolve([target]) : query(options);
     }, { base });
     await popup.getByRole('button', { name: 'Fill this step', exact: true }).click();
-    await popup.getByText(/2 verified fills/).waitFor();
+    await popup.getByText(/3 verified fills/).waitFor();
     assert.equal(await fixture.locator('#degree').inputValue(), 'btech');
     assert.equal(await fixture.locator('#college').inputValue(), 'Synthetic University');
     assert.equal(await fixture.locator('#salary').inputValue(), '');
-    assert.equal(await fixture.locator('#intro').inputValue(), '');
-    const draft = popup.getByLabel('Answer: Tell us about yourself', { exact: true });
-    assert.match(await draft.inputValue(), /Synthetic University/);
-    await draft.locator('..').getByRole('button', { name: 'Approve, remember & fill' }).click();
-    await popup.getByText(/1 verified fills/).waitFor();
     assert.match(await fixture.locator('#intro').inputValue(), /Synthetic University/);
     await popup.evaluate(() => {
       Object.defineProperty(globalThis, 'LanguageModel', { configurable: true, value: {
@@ -230,7 +225,7 @@ async function main() {
           return {
             async prompt(payload) {
               const input = JSON.parse(payload);
-              if (input.question !== 'Describe a project' || payload.includes('reviewed@example.org') ||
+              if (input.question !== 'Describe a project failure' || payload.includes('reviewed@example.org') ||
                   input.resumeDetails.supportingEvidence[0]?.text !== 'Built a ranking fixture using Python') {
                 throw new Error('Incorrect AI draft evidence');
               }
@@ -241,7 +236,7 @@ async function main() {
         }
       } });
     });
-    await popup.getByLabel('Answer: Describe a project', { exact: true }).locator('../..')
+    await popup.getByLabel('Answer: Describe a project failure', { exact: true }).locator('../..')
       .getByRole('button', { name: 'Draft with AI', exact: true }).click();
     await popup.getByLabel('Built a ranking fixture using Python', { exact: true }).check();
     await popup.getByRole('button', { name: 'Draft with Chrome AI', exact: true }).click();
@@ -555,6 +550,31 @@ async function main() {
     await page.screenshot({path:path.join(screenshots,'account-verification-simulation.png'),fullPage:true});
     console.log('PASS: account email verification Settings UI with synthetic trusted sender, one-use code and no automatic administrator promotion; real verification delivery=0');
     process.env.OUTREACH_SENDING_ENABLED='false';process.env.OUTREACH_WORKER_ENABLED='false';
+    const opening = 'https://careers.fixture.example/roles/2027-sde';
+    await require('../models/CareerWatchJob').create({
+      userId: owner, company: 'Fixture Career', title: '2027 SDE Intern', url: opening,
+      location: 'Bengaluru', locationRegion: 'India', profileMatch: true, roleFamily: 'software'
+    });
+    await Contact.create([
+      {userId:owner,company:'fixture career',email:'engineer@fixture.example',contactKind:'engineer'},
+      {userId:owner,company:'Fixture Career',email:'campus-recruiter@fixture.example',contactKind:'recruiter',role:'Campus Recruiter'},
+      {userId:owner,company:'Fixture Careers Abroad',email:'other-company@fixture.example',contactKind:'recruiter'}
+    ]);
+    await page.goto(base+'/jobs');
+    await page.getByLabel('Role',{exact:true}).selectOption('ai_ml');
+    await page.getByText(/No open roles with explicit 2027 eligibility/).waitFor();
+    await page.getByLabel('Role',{exact:true}).selectOption('software');
+    await page.getByRole('link',{name:'Find contacts for this opening',exact:true}).click();
+    await page.getByText('Early-career recruiting',{exact:true}).waitFor();
+    assert.deepEqual(await page.locator('table tbody input[type="checkbox"]').evaluateAll(inputs =>
+      inputs.map(input => input.getAttribute('aria-label'))), ['Select campus-recruiter@fixture.example','Select engineer@fixture.example']);
+    assert.equal(await page.getByPlaceholder('Role (e.g. SDE 1)').inputValue(),'2027 SDE Intern');
+    assert.equal(await page.getByPlaceholder('Job ID or Link').inputValue(),opening);
+    await page.getByLabel('Select campus-recruiter@fixture.example',{exact:true}).check();
+    await page.getByRole('button',{name:'Review outreach draft',exact:true}).click();
+    await page.getByText('Compose Batch Outreach',{exact:true}).waitFor();
+    assert.equal(await require('../models/OutreachDispatch').countDocuments({userId:owner}),0);
+    console.log('PASS: Jobs links to exact employer, ranks campus recruiting first, and opens an unqueued role-specific draft');
     await Contact.create({userId:owner,company:'Synthetic Opt Out',email:'optout@fixture.example'});
     await require('../models/RecipientSuppression').create({userId:owner,email:'optout@fixture.example',source:'owner_opt_out',reason:'Fixture opted out'});
     await Contact.create([

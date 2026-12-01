@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { normalizeProfile, rememberAnswer } from '../utils/candidateProfile.js';
 import { formDraftPayload } from '../utils/formDraftPayload.js';
 import { resumeAnswerDraft } from '../utils/resumeAnswerDraft.js';
+import { resumeFingerprint } from '../utils/resumeFingerprint.js';
 import { getApplicationTab, sendToApplicationTab } from '../utils/applicationTab.js';
 import { defaultResumeKey, forgetProfileLink, linkMemoryKeys, readSmartApplyPreferences, rememberLinkPreference } from '../utils/profileMemory.js';
 
@@ -213,7 +214,8 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
       if (!data.candidateProfileReviewed || !data.owner) throw new Error('Save a reviewed profile with your email before setting a default PDF.');
       if (resume.file.size > 6 * 1024 * 1024) throw new Error('Choose a PDF under 6 MB for reuse in this browser.');
       const encoded = await encodeResume(resume.file);
-      await chrome.storage.local.set({ [defaultResumeKey]: { owner: data.owner, name: resume.file.name, encoded } });
+      const sha256 = await resumeFingerprint(await resume.file.arrayBuffer());
+      await chrome.storage.local.set({ [defaultResumeKey]: { owner: data.owner, name: resume.file.name, encoded, sha256, version: 1 } });
       setResumeStatus(`${resume.file.name} will attach when you start Smart Apply on a compatible form.`);
     } catch (error) { setResumeStatus(error.message); }
     finally { setBusy(false); }

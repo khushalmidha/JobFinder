@@ -3,6 +3,53 @@ const sentence = value => /[.!?]$/.test(value) ? value : value + '.';
 const tokens = value => new Set(clean(value).toLowerCase().match(/[a-z][a-z0-9+#.-]{2,}/g) || []);
 const generic = new Set('about yourself your tell what share describe most relevant experience project projects one two built working with have role this example where skills explain'.split(' '));
 
+function workLink(project, profile) {
+  for (const [value, label] of [[project.url, project.name], [project.github, project.name], [profile.links?.portfolio, 'My portfolio'], [profile.links?.github, 'My GitHub profile']]) {
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'https:' && !url.username && !url.password) return `${label}: ${url.href}`;
+    } catch { /* Try the next reviewed URL. */ }
+  }
+  return '';
+}
+
+function featuredWorkDraft(context, profile, question) {
+  const featured = /\b(?:show|tell|share|describe)\b.*\b(?:thing|project|something)\b.*\b(?:built|created|developed)\b/.test(question) &&
+    /\b(?:link|github|demo|why)\b/.test(question);
+  const curiosity = /\bcurious\b/.test(question) && /\b(?:rabbit hole|recently|explored)\b/.test(question);
+  if (!featured && !curiosity) return null;
+  const interests = /\branking\b|\bretrieval\b|\brag\b|recommendation/i;
+  const work = (profile.projects || []).flatMap(project => {
+    const name = clean(project.name);
+    const detail = clean(project.one_line) || clean(project.bullets?.[0]);
+    return name && detail && detail.length <= 500 ? [{ project, name, detail }] : [];
+  });
+  if (curiosity) {
+    const example = work.find(({ detail }) => /\branking\b|\branker\b|recommendation/i.test(detail));
+    if (!example) return null;
+    return {
+      answer: [
+        `While working on ${example.name}, I got curious about what makes a ranking system surface a useful result first.`,
+        sentence(example.detail),
+        'The question I would keep exploring is how to tell whether a ranking change helps readers find more relevant results.'
+      ].join('\n'),
+      sources: [`${example.name} on reviewed resume · confirm this is the topic you want to share`]
+    };
+  }
+  const role = clean(context.descriptionText) + ' ' + question;
+  const example = (/\b(?:ai|ml|ranking|retrieval)\b/.test(role.toLowerCase()) && work.find(({ detail }) => interests.test(detail))) || work[0];
+  if (!example) return null;
+  const link = workLink(example.project, profile);
+  const purpose = clean(example.project.purpose);
+  const contextLine = interests.test(example.detail) && /news|articles/i.test(example.detail)
+    ? 'The problem it tackles is helping readers find useful stories and ask questions about the coverage.'
+    : '';
+  return {
+    answer: [`One project I built is ${example.name}.`, sentence(example.detail), purpose ? sentence(purpose) : contextLine, link].filter(Boolean).join('\n'),
+    sources: [`${example.name} on reviewed resume`]
+  };
+}
+
 export function resumeBulletDraft(context, profile) {
   if (context.inputType !== 'textarea') return null;
   const question = clean(context.labelText).toLowerCase();
@@ -25,8 +72,13 @@ export function resumeBulletDraft(context, profile) {
   } : null;
 }
 
-export function resumeAnswerDraft({ labelText, descriptionText }, profile) {
+export function resumeAnswerDraft(context, profile) {
+  const { labelText, descriptionText } = context;
   const question = clean(labelText).toLowerCase();
+  if (context.inputType === 'textarea') {
+    const featured = featuredWorkDraft(context, profile, question);
+    if (featured) return featured;
+  }
   if (!question || /why|motivat|goal|prefer|weakness|failure|conflict|leadership|challenge|time when/i.test(question)) return null;
   const introduction = /about yourself|introduce yourself|professional summary/.test(question);
   const experience = /experience|internship/.test(question);

@@ -1,4 +1,5 @@
 import { answerScope } from '../utils/formFillerCore.js';
+import { resumeFingerprint } from '../utils/resumeFingerprint.js';
 
 const limit = 10 * 1024 * 1024;
 const resumeLabel = /^(?:(?:upload|attach|add|select|choose) (?:your )?)?(?:r[eé]sum[eé]|cv|curriculum vitae)(?:\s*(?:\/|or)\s*(?:r[eé]sum[eé]|cv|curriculum vitae))?(?:\s*\([^)]*\))?\s*[:*]?$/i;
@@ -45,16 +46,18 @@ export function findResumeTarget(document) {
 }
 
 export async function attachReviewedResume(document, request) {
-  const { input, wrapper, scope } = findResumeTarget(document);
-  if (scope !== request.scope || document.location.href !== request.url) throw new Error('The form changed. Choose your PDF for the current form again.');
-  if (input.files?.length || filenamePattern.test(wrapper.innerText || ''))
-    throw new Error('This form already shows a resume. Check its filename before replacing it.');
-  const { name, encoded } = request;
+  const { name, encoded, sha256, version } = request;
   if (typeof name !== 'string' || name.length > 255 || /[\\/\x00-\x1f]/.test(name) || !/\.pdf$/i.test(name) ||
       typeof encoded !== 'string' || encoded.length > Math.ceil(limit / 3) * 4) throw new Error('Choose a PDF under 10 MB.');
   const raw = atob(encoded);
   if (raw.length > limit || !raw.startsWith('%PDF-')) throw new Error('The selected file is not a valid PDF.');
   const bytes = Uint8Array.from(raw, char => char.charCodeAt(0));
+  if ((version !== undefined || sha256 !== undefined) && (version !== 1 || sha256 !== await resumeFingerprint(bytes)))
+    throw new Error('The saved PDF did not match its reviewed copy. Select and save the resume again.');
+  const { input, wrapper, scope } = findResumeTarget(document);
+  if (scope !== request.scope || document.location.href !== request.url) throw new Error('The form changed. Choose your PDF for the current form again.');
+  if (input.files?.length || filenamePattern.test(wrapper.innerText || ''))
+    throw new Error('This form already shows a resume. Check its filename before replacing it.');
   const win = document.defaultView;
   const files = new win.DataTransfer();
   files.items.add(new win.File([bytes], name, { type: 'application/pdf' }));
