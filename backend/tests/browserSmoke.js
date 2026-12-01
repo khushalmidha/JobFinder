@@ -165,6 +165,11 @@ async function main() {
     const extensionId=new URL(worker.url()).host;
     const fixture=await context.newPage();await fixture.goto(base+'/fixture');
     const popup=await context.newPage();await popup.goto(`chrome-extension://${extensionId}/index.html`);
+    await popup.waitForFunction(async url => {
+      const [tab] = await chrome.tabs.query({ url });
+      try { return (await chrome.tabs.sendMessage(tab.id, { action: 'JF_STATUS' }, { frameId: 0 }))?.success; }
+      catch { return false; }
+    }, fixture.url());
     const result=await popup.evaluate(async({base})=>{
       await chrome.storage.local.set({candidateProfileReviewed:true,candidateProfileVersion:1,candidateProfile:{firstName:'Example',email:'applicant@example.org',location:{country:'India',state:'Karnataka'}}});
       const [tab]=await chrome.tabs.query({url:base+'/fixture'});
@@ -259,6 +264,17 @@ async function main() {
       const [tab] = await chrome.tabs.query({ url });
       return chrome.tabs.sendMessage(tab.id, { action: 'JF_START_FILL' }, { frameId: 0 });
     }, url);
+    async function openToolbar(form, ui) {
+      await form.bringToFront();
+      await ui.evaluate(() => chrome.action.openPopup());
+      await form.locator('[data-jobfinder-ui]').waitFor();
+    }
+    assert.equal(await first.locator('[data-jobfinder-ui]').count(), 0);
+    assert.equal(await second.locator('[data-jobfinder-ui]').count(), 0);
+    await openToolbar(first, firstPopup);
+    await first.getByRole('button', { name: 'Dismiss Smart Apply' }).click();
+    assert.equal(await first.locator('[data-jobfinder-ui]').count(), 0);
+    await openToolbar(first, firstPopup);
     await first.getByRole('button', { name: 'Fill this form', exact: true }).click();
     await first.getByText('Smart Apply · Filling', { exact: true }).waitFor();
     await first.getByText(/2 of 6 fields checked.*Degree/).waitFor();
@@ -301,6 +317,9 @@ async function main() {
     }
     await second.bringToFront();
     await first.bringToFront();
+    await first.getByRole('button', { name: 'Dismiss Smart Apply' }).click();
+    await openToolbar(first, recoveredPopup);
+    await first.getByRole('button', { name: 'Fill again' }).waitFor();
     await first.getByText('Fill done · Review needed', { exact: true }).waitFor();
     await first.getByRole('button', { name: 'Go to first field' }).click();
     assert.equal(await first.locator('#years').evaluate(el => el === document.activeElement), true);
@@ -360,7 +379,7 @@ async function main() {
         <div><div><label>Which direction would you most like to work on first? *</label></div><div><button id="radix-direction" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="directions">Choose</button></div></div>
         <div id="directions" role="menu" hidden><div role="menuitem">Perception–memory integration</div><div role="menuitem">Sensor &amp; hardware integration</div></div>
         <div><label>What would you try first in that direction, and why? *</label><textarea id="experiment"></textarea></div>
-        <div><div><label>CV / Résumé *</label></div><div><input id="resume-input" type="file" accept=".pdf" hidden><button type="button">Add file</button><p id="resume-name"></p></div></div>
+        <div><div><label>CV / Résumé *</label></div><div><input id="resume-input" type="file" accept=".pdf" hidden><button type="button">Add file</button><span>Accepted formats: .pdf or .docx</span><p id="resume-name"></p></div></div>
         <div><label for="scholar">Google Scholar or publications link</label><input id="scholar" type="url"></div>
         <div><label for="orcid">ORCID profile</label><input id="orcid" type="url"></div>
         <div><label for="academic">Research profile URL</label><input id="academic" type="url"></div>
@@ -393,7 +412,7 @@ async function main() {
     });
     await binary.goto('https://binary.so/5vjppCB');
     const fillBinary = async expected => {
-      await binary.waitForFunction(() => !!document.querySelector('[data-jobfinder-ui]'));
+      await openToolbar(binary, binaryPopup);
       const result = await startFill(binaryPopup, binary.url());
       assert.equal(result.running, true);
       await binary.waitForFunction(expected => document.querySelector('#experiment').value.includes(expected), expected);
@@ -461,6 +480,7 @@ async function main() {
     await binary.close();
     const nextForm = await context.newPage();
     await nextForm.goto('https://binary.so/5vjppCB');
+    await openToolbar(nextForm, binaryPopup);
     await nextForm.getByRole('button', { name: 'Fill this form', exact: true }).click();
     await nextForm.getByText('Resume on form: synthetic-resume.pdf', { exact: true }).waitFor();
     assert.equal(await nextForm.locator('#scholar').inputValue(), scholar);
@@ -486,6 +506,7 @@ async function main() {
     await formSettings.getByRole('button', { name: 'Save address and start month from this form' }).click();
     await formSettings.getByText('Saved the populated address fields and any confirmed internship month from this form.', { exact: true }).waitFor();
     await screenshotForm.goto(base + '/internship-form');
+    await openToolbar(screenshotForm, formSettings);
     await screenshotForm.getByRole('button', { name: 'Fill this form', exact: true }).click();
     await screenshotForm.getByText('Resume on form: synthetic-resume.pdf', { exact: true }).waitFor();
     for (const [id, expected] of Object.entries({ address: '123 Synthetic Road', town: 'Test City', 'home-state': 'ts',

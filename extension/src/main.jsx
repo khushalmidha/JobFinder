@@ -3,8 +3,9 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import { Settings, Sparkles, Send, MailOpen, ClipboardPaste, Zap, Briefcase } from 'lucide-react';
 import { AutoApplyPanel } from './components/AutoApplyPanel';
+import { getApplicationTab, sendToApplicationTab } from './utils/applicationTab.js';
 
-const Popup = () => {
+const Popup = ({ launchError }) => {
   const [activeTab, setActiveTab] = useState('auto-apply');
   const [token, setToken] = useState('');
   const [backendUrl, setBackendUrl] = useState('https://jobfinder.3.90.33.57.sslip.io');
@@ -27,7 +28,7 @@ const Popup = () => {
       setIsScanning(true);
       setStatus('Scanning Gmail...');
       
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const tab = await getApplicationTab();
       if (!tab.url.includes('mail.google.com')) {
         setStatus('Please open a Gmail email thread first.');
         setIsScanning(false);
@@ -176,6 +177,7 @@ const Popup = () => {
         </div>
       </div>
 
+      {launchError && <p role="alert" className="px-3 py-2 text-amber-200">{launchError}</p>}
       {/* Modern Tab Bar */}
       <div className="flex bg-zinc-950 border-b border-zinc-800/80 px-2 pt-2 gap-1">
         <button
@@ -298,5 +300,21 @@ const Popup = () => {
   );
 };
 
-const root = createRoot(document.getElementById('root'));
-root.render(<Popup />);
+async function launch() {
+  let launchError = '';
+  if (chrome.extension.getViews({ type: 'popup' }).includes(window)) {
+    try {
+      const tab = await getApplicationTab();
+      const url = new URL(tab.url);
+      if (['http:', 'https:'].includes(url.protocol) && !/(^|\.)linkedin\.com$/i.test(url.hostname) && url.hostname !== 'mail.google.com') {
+        const { smartApplyFillOnOpen } = await chrome.storage.local.get('smartApplyFillOnOpen');
+        const opened = await sendToApplicationTab(tab, { action: 'JF_SHOW_PANEL', start: smartApplyFillOnOpen === true });
+        if (!opened?.success) throw new Error('Reload the form and open Smart Apply again.');
+        window.close();
+        return;
+      }
+    } catch (error) { launchError = error.message; }
+  }
+  createRoot(document.getElementById('root')).render(<Popup launchError={launchError} />);
+}
+void launch();

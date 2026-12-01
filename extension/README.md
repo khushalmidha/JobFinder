@@ -2,7 +2,7 @@
 
 Build: `npm ci` then `npm run build`. Load `dist` as an unpacked Chrome extension.
 
-Open Application assistant, import your local canonical profile JSON, review and save it, then Preview current step and Fill current step. Unknown answers stay visible; approve and remember an answer only after checking the actual question and options. Next and Submit remain manual. LinkedIn is excluded and OTP/login challenges are manual.
+Click the JobFinder toolbar icon on the application tab to open Smart Apply in the bottom-right corner. Choose **Profile & tools** to import and review your profile or select your default resume. Click **Fill this form** and switch tabs if you like. Each tab keeps its own progress and result. Reopen a dismissed panel with the toolbar icon. **Fill again** rescans the current step, including newly visible inputs. Review the form and click Next or Submit yourself. LinkedIn and OTP/login challenges are manual.
 
 See [Smart Apply setup](../docs/SMART_APPLY.md) for the local persistent-browser runner, answer memory, profile review and limits, and [architecture audit](../docs/SMART_APPLY_PHASE0.md) for tested versus pending ATS coverage.
 

@@ -32,7 +32,7 @@ function nearbyUnboundLabel(element) {
   for (let wrapper = element.parentElement, depth = 0;
     wrapper && depth < 3 && !wrapper.matches('form, body, fieldset');
     wrapper = wrapper.parentElement, depth++) {
-    const controls = [...wrapper.querySelectorAll('input:not([type="hidden"]), textarea, select, [role="combobox"]')];
+    const controls = [...wrapper.querySelectorAll('input:not([type="hidden"]), textarea, select, [role="combobox"], [aria-haspopup="listbox"], button[aria-haspopup="menu"]')];
     if (controls.some(control => control !== element && !element.contains(control))) return '';
     const labels = [...wrapper.querySelectorAll('label:not([for])')].filter(label => !label.querySelector('input, textarea, select, button'));
     if (labels.length === 1) return questionText(labels[0]);
@@ -64,7 +64,8 @@ export function extractQuestionContext(element) {
   const root = element.getRootNode();
   const doc = element.ownerDocument;
   const get = id => root.getElementById?.(id) || doc.getElementById(id);
-  const refs = attr => (element.getAttribute(attr) || '').split(/\s+/).filter(Boolean).map(id => questionText(get(id))).join(' ');
+  const refs = attr => (element.getAttribute(attr) || '').split(/\s+/).filter(Boolean).map(id => get(id))
+    .filter(reference => reference && reference !== element).map(questionText).join(' ');
   const container = element.closest('[role="listitem"], .Qr7Oae, [data-automation-id^="formField"], .field, .form-group');
   const legend = element.closest('fieldset')?.querySelector('legend');
   const group = element.closest('[role="radiogroup"], [role="group"]');
@@ -85,9 +86,9 @@ export function extractQuestionContext(element) {
     const topic = groupLabel || questionText(legend);
     if (topic && labelText && topic !== labelText) labelText = `${topic} — ${labelText}`;
   }
-  const options = inputType === 'checkbox' ? ['Yes', 'No'] : element.tagName === 'SELECT' ? [...element.options].map(option => option.label) : inputType === 'radio' ? radioGroup(element).map(choiceLabel) :
-    ['combobox', 'listbox'].includes(inputType) ? availableChoices(element).map(choiceLabel).filter(Boolean) :
-    [...(group || element).querySelectorAll('[role="radio"]')].map(choiceLabel).filter(Boolean);
+  const options = inputType === 'checkbox' ? ['Yes', 'No'] : element.tagName === 'SELECT' ? [...element.options].map(option => option.label) :
+    ['radio', 'radiogroup'].includes(inputType) ? radioChoices(element).map(choiceLabel).filter(Boolean) :
+    ['combobox', 'listbox'].includes(inputType) ? availableChoices(element).map(choiceLabel).filter(Boolean) : [];
   return { labelText: labelText || fallback.trim(), descriptionText, inputType, options,
     combined: norm(`${labelText} ${descriptionText} ${text(legend)} ${groupLabel} ${fallback}`),
     isRequired: element.required || element.getAttribute('aria-required') === 'true' || labelText.includes('*') };
@@ -181,7 +182,8 @@ export function classifyQuestion(context, profile = CANDIDATE_PROFILE) {
   // Safety/ambiguity precedes personal-data matching.
   if (/terms|privacy|agree|consent|declar|certif|attest|signature|sign here|background check|acknowledge/i.test(q))
     return review('LEGAL_CONSENT_OR_TERMS', 'Requires explicit applicant action.');
-  if (/captcha|verification code|\botp\b|password|security code/i.test(q)) return review('VERIFICATION', 'Complete verification manually.');
+  if (context.inputType === 'password' || /captcha|verification code|\botp\b|password|security code|one[- ]time[- ]code/i.test(q))
+    return review('VERIFICATION', 'Complete verification manually.');
   const remembered = recallAnswer(profile.answers_bank, context.labelText || q, context.inputType, context.options || [], context.scope || '') ||
     (context.inputType === 'checkbox' && context.scope ? recallAnswer(profile.answers_bank, context.labelText || q, 'checkbox', [], context.scope) : null);
   // Sensitive/application-specific answers must be explicitly scoped to this form.
@@ -283,20 +285,38 @@ function rendered(el) {
   return true;
 }
 function radioGroup(el) {
-  return !el.name ? [el] : [...(el.form || el.getRootNode()).querySelectorAll('input[type="radio"]')].filter(r=>r.name===el.name && r.form===el.form);
+  if (!el.name) return [el];
+  const root = el.getRootNode();
+  return [...(el.form?.elements || root.querySelectorAll('input[type="radio"]'))].filter(radio =>
+    radio.type === 'radio' && radio.name === el.name && radio.form === el.form && radio.getRootNode() === root);
+}
+function usableChoice(option) {
+  return rendered(option) && !option.matches(':disabled') && !option.closest('[aria-hidden="true"], [aria-disabled="true"], [inert]');
+}
+function groupChoices(el) {
+  if (el.getAttribute('role') !== 'radiogroup') return radioGroup(el);
+  return [...el.querySelectorAll('[role="radio"], input[type="radio"]')].filter(option => option.closest('[role="radiogroup"]') === el);
+}
+function radioChoices(el) {
+  return groupChoices(el).filter(usableChoice);
+}
+function radioChecked(el) {
+  return el.checked || el.getAttribute('aria-checked') === 'true';
 }
 export function collectFields(root, visited = new Set(), { frames = true } = {}) {
   if (visited.has(root)) return [];
   visited.add(root);
-  const fields = [...root.querySelectorAll(selector)].filter(el => {
+  const controls = [...root.querySelectorAll(selector)];
+  const popups = new Set(controls.filter(el => el.matches('[role="combobox"], [aria-haspopup="listbox"]')).map(controlledPopup));
+  const fields = controls.filter(el => {
     const type = norm(el.getAttribute('type'));
     const popup = popupKind(el);
     if (popup === 'menu' && !nearbyUnboundLabel(el) && !el.getAttribute('aria-labelledby') && !el.labels?.length) return false;
     const datePicker = el.matches('button[aria-haspopup="dialog"]') && extractQuestionContext(el).inputType === 'date-picker';
     const widget = ['combobox', 'listbox', 'checkbox'].includes(el.getAttribute('role')) || popup || datePicker;
-    return (!['hidden', 'submit', 'button', 'reset', 'image'].includes(type) || widget) && !el.disabled && !el.readOnly && rendered(el) &&
-      !(el.type==='radio' && radioGroup(el)[0]!==el) &&
-      !el.closest('[hidden], [aria-hidden="true"], [data-jobfinder-ui]') &&
+    return (!['hidden', 'submit', 'button', 'reset', 'image'].includes(type) || widget) && !el.readOnly && usableChoice(el) &&
+      !(el.type === 'radio' && radioChoices(el)[0] !== el) && !popups.has(el) &&
+      !el.closest('[data-jobfinder-ui]') &&
       !(el.getAttribute('role') !== 'radiogroup' && el.closest('[role="radiogroup"]')) &&
       !el.parentElement?.closest('[role="combobox"], [role="listbox"]');
   });
@@ -313,12 +333,18 @@ function emptyDropdownPrompt(el, displayed) {
   const popup = controlledPopup(el);
   // An actual enabled choice wins over wording that resembles a prompt.
   if (popup && [...popup.querySelectorAll(popupOptions + ', option')].some(option => !option.disabled && option.getAttribute('aria-disabled') !== 'true' && norm(option.getAttribute('aria-label') || option.label || text(option)) === norm(displayed))) return false;
-  const placeholder = el.getAttribute('data-placeholder') || el.getAttribute('placeholder');
+  const placeholder = el.getAttribute('data-placeholder') || el.getAttribute('aria-placeholder') || el.getAttribute('placeholder');
   if (placeholder && norm(placeholder) === norm(displayed)) return true;
   const label = norm(extractQuestionContext(el).labelText).replace(/[.*:\s]+$/g, '');
   const nouns = ['option', 'country', 'state', ...(label ? [label] : [])];
   const endings = ['', 'one', 'a value', ...nouns.flatMap(noun => [noun, `a ${noun}`, `an ${noun}`, `your ${noun}`])];
   return ['select', 'choose', 'please select', 'please choose'].some(prefix => endings.some(ending => value === `${prefix}${ending ? ' ' + ending : ''}`));
+}
+function selectedPopupValue(el) {
+  const popup = controlledPopup(el) || el;
+  const selected = [...popup.querySelectorAll('[role="option"][aria-selected="true"], [role="menuitemradio"][aria-checked="true"]')]
+    .filter(option => !option.matches(':disabled, [aria-disabled="true"], [hidden], [aria-hidden="true"]'));
+  return selected.length === 1 ? choiceLabel(selected[0]) : '';
 }
 function currentValue(el) {
   const role = el.getAttribute('role') || (popupKind(el) ? 'combobox' : null);
@@ -330,35 +356,35 @@ function currentValue(el) {
     const option = el.selectedOptions[0];
     return !option || option.matches(':disabled') ? '' : el.value;
   }
-  if(el.type==='radio')return radioGroup(el).some(r=>r.checked)?'selected':'';
+  if (el.type === 'radio') return radioGroup(el).some(radioChecked) ? 'selected' : '';
   if (role === 'radiogroup') {
-    const checked = el.querySelector('[role="radio"][aria-checked="true"]');
+    const checked = groupChoices(el).find(radioChecked);
     return checked ? choiceLabel(checked) || 'selected' : '';
   }
   if (['checkbox', 'radio'].includes(el.type) || role === 'checkbox') return (el.checked || el.getAttribute('aria-checked') === 'true') ? 'checked' : '';
   if (role === 'combobox' || role === 'listbox') {
-    const explicit = el.getAttribute('aria-valuetext') || el.value || el.getAttribute('data-value');
+    const explicit = el.getAttribute('aria-valuetext') || (el.tagName === 'INPUT' ? el.value : selectedPopupValue(el));
     if (explicit) return explicit;
     const displayed = questionText(el);
     // Match a known prompt or this field's label, never arbitrary Select-prefixed text.
-    return emptyDropdownPrompt(el, displayed) ? '' : displayed;
+    return displayed && !emptyDropdownPrompt(el, displayed) ? displayed : el.getAttribute('data-value') || el.value || '';
   }
   return el.isContentEditable ? el.textContent : el.value || '';
 }
 export function submittedFieldValue(el) {
   const { inputType } = extractQuestionContext(el);
-  if (inputType === 'radio') return choiceLabel(radioGroup(el).find(option => option.checked));
+  if (inputType === 'radio' || inputType === 'radiogroup') return choiceLabel(groupChoices(el).find(radioChecked));
   if (inputType === 'checkbox') return currentValue(el) ? 'Yes' : 'No';
   if (inputType === 'select') return el.multiple ? '' : el.selectedOptions[0]?.label || '';
   return currentValue(el);
 }
-function setValue(el, value) {
+function setValue(el, value, change = true) {
   const win = el.ownerDocument.defaultView;
   const proto = el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement.prototype : el.tagName === 'SELECT' ? win.HTMLSelectElement.prototype : win.HTMLInputElement.prototype;
   if (el.isContentEditable) el.textContent = value;
   else Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
   el.dispatchEvent(new win.Event('input', { bubbles: true, composed: true }));
-  el.dispatchEvent(new win.Event('change', { bubbles: true, composed: true }));
+  if (change) el.dispatchEvent(new win.Event('change', { bubbles: true, composed: true }));
 }
 function collegeControls(element) {
   const container = element.form || element.closest('[role="form"]');
@@ -391,7 +417,7 @@ const exactOption = (items, value) => {
   return matches[0];
 };
 function openChoice(el) {
-  if (el.getAttribute('aria-expanded') === 'true') return;
+  if (el.getAttribute('aria-expanded') === 'true' || el.matches('[role="listbox"]') && availableChoices(el).length) return;
   if (popupKind(el) === 'menu' && el.id.startsWith('radix-')) {
     const win = el.ownerDocument.defaultView;
     safeClick(el, new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }));
@@ -402,17 +428,92 @@ function openChoice(el) {
 function availableChoices(el) {
   const popup = controlledPopup(el) || (popupKind(el) === 'menu' ? null : el);
   if (!popup || !rendered(popup)) return [];
-  return [...popup.querySelectorAll(popupOptions)].filter(option =>
-    rendered(option) && !option.closest('[hidden], [aria-hidden="true"], [aria-disabled="true"]') && !option.matches(':disabled'));
+  return [...popup.querySelectorAll(popupOptions)].filter(usableChoice);
 }
-async function waitForChoices(el, stopped) {
+async function waitForChoices(el, stopped, matches = options => options.length > 0) {
   const deadline = Date.now() + 2000;
+  let options = [];
   while (Date.now() < deadline && !stopped() && el.isConnected) {
-    const options = availableChoices(el);
-    if (options.length) return options;
+    options = availableChoices(el);
+    if (matches(options)) return options;
     await new Promise(resolve => setTimeout(resolve, 25));
   }
+  if (!stopped() && el.isConnected && options.length) return options;
   throw new Error('The dropdown did not expose its options. Choose on the page.');
+}
+function dropdownTarget(row, choices, profile) {
+  const { type, value } = row.decision;
+  if (['COLLEGE', 'DEGREE', 'MAJOR', 'PROFILE_ADDRESS'].includes(type)) {
+    const aliases = choices.filter(option => choiceKey(choiceLabel(option), type) === choiceKey(value, type));
+    if (aliases.length === 1) return choiceLabel(aliases[0]);
+  }
+  if (['EXPERIENCE_YEARS', 'INTERNSHIP_DURATION', 'INTERNSHIP_START_MONTH'].includes(type)) {
+    const dynamic = classifyQuestion({ ...row.context, options: choices.map(choiceLabel) }, profile);
+    if (type === 'INTERNSHIP_DURATION' && dynamic.requiresManualReview) return '';
+    if (dynamic.type === type && !dynamic.requiresManualReview) return dynamic.value;
+  }
+  return value;
+}
+async function chooseDropdown(row, snapshot, profile, root, stopped) {
+  const el = row.element;
+  const identity = row.context.scope;
+  const editable = el.tagName === 'INPUT' && el.getAttribute('aria-autocomplete') !== 'none';
+  const matches = options => {
+    const target = dropdownTarget(row, options, profile);
+    return target && options.some(option => norm(choiceLabel(option)) === norm(target));
+  };
+  let query = '';
+  let committed;
+  let applicantEdited = false;
+  const onInput = event => { if (event.isTrusted) applicantEdited = true; };
+  const initialDataValue = el.getAttribute('data-value');
+  el.addEventListener('input', onInput);
+  try {
+    if (editable) el.focus();
+    openChoice(el);
+    if (editable && !snapshot && !matches(availableChoices(el)) && !stopped() && currentValue(el) === row.before) {
+      query = row.decision.value;
+      setValue(el, query, false);
+    }
+    const choices = await waitForChoices(el, stopped, query ? matches : undefined);
+    if (applicantEdited || !el.isConnected || answerScope(el) !== identity || (query ? el.value !== query : currentValue(el) !== row.before))
+      throw new Error('Dropdown changed. Review the selection on the page.');
+    if (snapshot && JSON.stringify(choices.map(choiceLabel).filter(Boolean).sort()) !== JSON.stringify([...snapshot.options].sort()))
+      throw new Error('Dropdown options changed. Read the options again.');
+    const value = dropdownTarget(row, choices, profile);
+    if (!value) throw new Error('These options do not specify an internship duration.');
+    const option = exactOption(choices, value);
+    if (stopped()) return el;
+    const previousDataValue = el.getAttribute('data-value');
+    const previousValueText = el.getAttribute('aria-valuetext');
+    const wasSelected = option.getAttribute('aria-selected') === 'true';
+    safeClick(option);
+    el.blur();
+    const deadline = Date.now() + 1500;
+    while (!stopped() && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 45));
+      // A portaled menu can temporarily hide the form during its exit animation.
+      const controls = el.isConnected ? [el] : collectFields(root).filter(candidate => answerScope(candidate) === identity);
+      const control = controls.length === 1 ? controls[0] : null;
+      if (!control || !usableChoice(control) || answerScope(control) !== identity || norm(currentValue(control)) !== norm(value)) continue;
+      if (control.tagName === 'INPUT') {
+        const dataValue = control.getAttribute('data-value');
+        const valueText = control.getAttribute('aria-valuetext');
+        const selected = option.getAttribute('aria-selected') === 'true' && (!wasSelected || !availableChoices(control).includes(option));
+        if (!selected && !(dataValue && dataValue !== previousDataValue) && !(valueText && valueText !== previousValueText)) continue;
+      }
+      committed = control;
+      return control;
+    }
+    if (stopped()) return el;
+    throw new Error('Dropdown selection was not retained.');
+  } finally {
+    el.removeEventListener('input', onInput);
+    // Keep applicant edits and selections confirmed by the widget's own state.
+    if (!committed && !applicantEdited && query && el.isConnected && answerScope(el) === identity && el.value === query &&
+        !el.getAttribute('aria-valuetext') && el.getAttribute('data-value') === initialDataValue)
+      setValue(el, row.before, false);
+  }
 }
 function dateKey(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) && !/[a-z]{3,}/i.test(value)) return '';
@@ -608,9 +709,11 @@ export class FormFillSession {
             const desired = norm(value) === 'yes';
             if (checked() !== desired) safeClick(el);
             if (checked() !== desired) throw new Error('Checkbox selection was not retained.');
-          } else if (el.type === 'radio') {
-            const option=exactOption(radioGroup(el),value);safeClick(option);
-            if(!option.checked)throw new Error('Radio selection was not retained.');
+          } else if (el.type === 'radio' || type === 'radiogroup') {
+            const option = exactOption(radioChoices(el), value);
+            safeClick(option);
+            const selected = groupChoices(el).filter(radioChecked);
+            if (selected.length !== 1 || selected[0] !== option) throw new Error('Radio selection was not retained.');
           } else if (type === 'select') {
             if (el.multiple) throw new Error('Review multiple selections manually.');
             const choice = exactOption(el.options, value);
@@ -624,47 +727,9 @@ export class FormFillSession {
                 await new Promise(resolve => setTimeout(resolve, 35));
               }
             }
-          } else if (type === 'radiogroup') {
-            const option = exactOption(el.querySelectorAll('[role="radio"]'), value);
-            safeClick(option);
-            if (option.getAttribute('aria-checked') !== 'true') throw new Error('Radio selection was not retained.');
           } else if (type === 'combobox' || type === 'listbox') {
-            openChoice(el);
-            const choices = await waitForChoices(el, () => this.stopped);
-            const snapshot = this.choiceSnapshots.get(el);
-            if (snapshot && JSON.stringify(choices.map(choiceLabel).sort()) !== JSON.stringify([...snapshot.options].sort()))
-              throw new Error('Dropdown options changed. Read the options again.');
-            const dynamic = classifyQuestion({ ...row.context, options: choices.map(choiceLabel) }, this.profile);
-            const aliases = ['COLLEGE', 'DEGREE', 'MAJOR', 'PROFILE_ADDRESS'].includes(row.decision.type) ?
-              choices.filter(option => choiceKey(choiceLabel(option), row.decision.type) === choiceKey(value, row.decision.type)) : [];
-            const targetValue = aliases.length === 1 ? choiceLabel(aliases[0]) :
-              (['EXPERIENCE_YEARS', 'INTERNSHIP_DURATION', 'INTERNSHIP_START_MONTH'].includes(dynamic.type) && !dynamic.requiresManualReview &&
-                row.decision.type !== 'REMEMBERED_ANSWER' ? dynamic.value : value);
-            if (row.decision.type === 'INTERNSHIP_DURATION' && dynamic.requiresManualReview)
-              throw new Error('These options do not specify an internship duration.');
-            const option = exactOption(choices, targetValue);
+            row.element = await chooseDropdown(row, this.choiceSnapshots.get(el), this.profile, this.root, () => this.stopped);
             if (this.stopped) break;
-            const identity = row.context.scope;
-            safeClick(option);
-            el.blur();
-            let committed = null;
-            const until = Date.now() + 1500;
-            while (!this.stopped && Date.now() < until) {
-              await new Promise(resolve => setTimeout(resolve, 45));
-              // Portaled menus can temporarily hide the form from accessibility during their exit animation.
-              const controls = el.isConnected
-                ? (rendered(el) && !el.closest('[aria-hidden="true"], [inert]') && answerScope(el) === identity ? [el] : [])
-                : collectFields(this.root).filter(candidate => answerScope(candidate) === identity);
-              if (controls.length === 1 && norm(currentValue(controls[0])) === norm(targetValue)) {
-                committed = controls[0];
-                break;
-              }
-            }
-            if (this.stopped) break;
-            if (!committed || norm(currentValue(committed)) !== norm(targetValue) ||
-              (committed.tagName === 'INPUT' && !committed.getAttribute('aria-valuetext') && !committed.getAttribute('data-value') &&
-                option.getAttribute('aria-selected') !== 'true')) throw new Error('Dropdown selection was not retained.');
-            row.element = committed;
           } else if (type === 'date-picker' && row.decision.type === 'REMEMBERED_ANSWER') {
             await chooseCalendarDate(el, value, () => this.stopped);
           } else if (['text', 'email', 'tel', 'url', 'number', 'search', 'textarea'].includes(type) || (type === 'date' && row.decision.type === 'REMEMBERED_ANSWER')) {
@@ -672,7 +737,8 @@ export class FormFillSession {
           } else throw new Error('Unsupported control; complete manually.');
           if (!row.element.isConnected) throw new Error('Field rerendered; preview the updated step.');
           if (el.type!=='radio' && !['combobox', 'listbox', 'radiogroup', 'checkbox', 'date-picker'].includes(type) && norm(currentValue(el)) !== norm(type === 'select' ? exactOption(el.options, value).value : value)) throw new Error('Value was not retained.');
-          if (typeof row.element.checkValidity === 'function' && !row.element.checkValidity()) throw new Error('Site validation requires review.');
+          if ((row.element.willValidate && !row.element.validity.valid) || row.element.getAttribute('aria-invalid') === 'true')
+            throw new Error('Site validation requires review.');
           row.outcome = 'filled';
           row.committedValue = currentValue(row.element);
         } catch (error) { row.outcome = 'needs_review'; row.reason = error.message; }
