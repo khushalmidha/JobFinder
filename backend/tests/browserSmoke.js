@@ -574,6 +574,7 @@ async function main() {
     await page.getByRole('button',{name:'Review outreach draft',exact:true}).click();
     await page.getByText('Compose Batch Outreach',{exact:true}).waitFor();
     assert.equal(await require('../models/OutreachDispatch').countDocuments({userId:owner}),0);
+    await page.getByRole('button',{name:'Close outreach draft',exact:true}).click();
     await page.getByRole('link',{name:'All contacts',exact:true}).click();
     await page.getByRole('link',{name:'All contacts',exact:true}).waitFor({state:'detached'});
     console.log('PASS: Jobs links to exact employer, ranks campus recruiting first, and opens an unqueued role-specific draft');
