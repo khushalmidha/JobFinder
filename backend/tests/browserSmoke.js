@@ -585,6 +585,7 @@ async function main() {
       {userId:owner,company:'Synthetic Block Beta',email:'second@gmail.com'},
       {userId:owner,company:'Synthetic Block Alpha',email:'third@gmail.com.example'}
     ]);
+    require('../controllers/contactController').invalidateContactCache(owner);
     await page.setViewportSize({width:1440,height:1100});await page.goto(base+'/');
     await page.getByLabel('Search contacts',{exact:true}).fill('@gmail.com');
     await page.getByLabel('Select first@gmail.com',{exact:true}).waitFor();
