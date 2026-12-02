@@ -9,6 +9,8 @@ test('unpacked extension fills optional controls, preserves an edit from manual 
     res.writeHead(200, { 'Content-Type': 'text/html' });
     res.end(`<!doctype html><title>Engineering internship application</title>
       <form><label>First name <input id="first"></label>
+      <div class="field"><label>Show us the most interesting thing you've built, ideally with AI. Link it (GitHub, demo, post) and tell us why you built it. <span aria-hidden="true">*</span></label><textarea required id="featured" placeholder="Your answer..."></textarea></div>
+      <div class="field"><label>What's something you got curious about recently and went down a rabbit hole on? Keep it to 3-4 lines. <span aria-hidden="true">*</span></label><textarea required id="curiosity" placeholder="Your answer..."></textarea></div>
       <label>Describe your technical approach <textarea id="approach"></textarea></label>
       <label>Introduce yourself <textarea id="intro"></textarea></label>
       <label>Years of experience <select id="years"><option value="" disabled selected>Choose</option><option value="zero">No experience</option></select></label>
@@ -30,12 +32,21 @@ test('unpacked extension fills optional controls, preserves an edit from manual 
     context = await chromium.launchPersistentContext('', { channel: 'chromium', headless: true,
       args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension] });
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-    await worker.evaluate(() => chrome.storage.local.set({ candidateProfile: {
-      identity: { name: 'Fixture Tester', email: 'fixture@example.org' }, projects: [{ name: 'Fixture', one_line: 'Built a test harness.' }], preferences: { default_experience_years: 0, internship_duration_months: 6 },
+    await worker.evaluate(async () => {
+      const pdf = '%PDF-1.7\nSynthetic fixture';
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pdf));
+      const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+      await chrome.storage.local.set({ candidateProfile: {
+      identity: { name: 'Fixture Tester', email: 'fixture@example.org' },
+      links: { github: 'fixture-tester' },
+      projects: [{ name: 'Fixture', one_line: 'Built a test harness.' },
+        { name: 'Fixture News', one_line: 'Built a bilingual news platform using retrieval and a ranking pipeline.' }],
+      preferences: { default_experience_years: 0, internship_duration_months: 6 },
       skills: { languages: ['Python'] }
     }, candidateProfileReviewed: true, candidateProfileVersion: 'unit', smartApplyDefaultResume: {
-      owner: 'fixture@example.org', name: 'Oncampus_Resume.pdf', encoded: btoa('%PDF-1.7\nSynthetic fixture')
-    } }));
+      owner: 'fixture@example.org', name: 'Oncampus_Resume.pdf', encoded: btoa(pdf), sha256, version: 1
+      } });
+    });
     await worker.evaluate(async () => {
       await chrome.storage.local.set({ smartApplyDraftProviders: { enabled: true, gemini: 'fixture-key' } });
       globalThis.fetch = async (_url, options) => {
@@ -69,6 +80,12 @@ test('unpacked extension fills optional controls, preserves an edit from manual 
     const first = await fill();
     assert.equal(first.success, true, first.error);
     assert.equal(first.aiStatus, 'AI drafts inserted for review.');
+    assert.match(await page.locator('#featured').inputValue(), /Fixture News.*ranking pipeline.*My GitHub profile: https:\/\/github.com\/fixture-tester/s);
+    const curiosity = await page.locator('#curiosity').inputValue();
+    assert.match(curiosity, /Fixture News/);
+    assert.equal(curiosity.split('\n').length, 3);
+    assert.equal(first.fields.filter(field => /interesting thing|rabbit hole/.test(field.context.labelText)).every(field =>
+      field.decision.type === 'REVIEW_DRAFT' && field.decision.source.includes('reviewed resume')), true);
     assert.equal(await page.locator('#approach').inputValue(), 'I would start with the test harness I built.');
     assert.equal(await page.locator('#first').inputValue(), 'Fixture');
     assert.equal(await page.locator('#years').inputValue(), 'zero');
@@ -97,6 +114,18 @@ test('unpacked extension fills optional controls, preserves an edit from manual 
     await fill();
     assert.equal(await page.locator('#intro').inputValue(), 'I am an engineering student who builds testing tools.');
     assert.equal(await page.locator('#approach').inputValue(), 'I would start with the test harness I built.');
+    await worker.evaluate(async () => {
+      const { smartApplyDefaultResume } = await chrome.storage.local.get('smartApplyDefaultResume');
+      smartApplyDefaultResume.encoded = btoa('%PDF-1.7\nDifferent fixture');
+      await chrome.storage.local.set({ smartApplyDefaultResume, smartApplyDraftProviders: { enabled: false } });
+    });
+    await page.goto(page.url().split('?')[0] + '?local-only=1');
+    const local = await fill();
+    assert.match(local.resumeStatus, /did not match its reviewed copy/);
+    assert.equal(await page.locator('#resume').evaluate(el => el.files.length), 0);
+    assert.match(await page.locator('#featured').inputValue(), /Fixture News/);
+    assert.equal(await page.locator('#curiosity').inputValue(), curiosity);
+    assert.equal(await page.locator('#approach').inputValue(), '');
   } finally {
     await context?.close();
     await new Promise(resolve => server.close(resolve));

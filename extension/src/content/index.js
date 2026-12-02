@@ -2,7 +2,7 @@ import { FormFillSession, collectFields, extractQuestionContext, profileLinkFiel
 
 import { createFormNotice } from './formNotice.js';
 import { perceptionApplicationDraft } from '../utils/perceptionApplicationDraft.js';
-import { resumeBulletDraft } from '../utils/resumeAnswerDraft.js';
+import { resumeAnswerDraft, resumeBulletDraft } from '../utils/resumeAnswerDraft.js';
 import { attachReviewedResume, findResumeTarget } from './resumeAttachment.js';
 import { readApplicantFormDetails, readSmartApplyPreferences, rememberProfileLink } from '../utils/profileMemory.js';
 
@@ -16,8 +16,9 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
   const session = new FormFillSession(document, (context, profile, el, committed) => {
     const tailored = perceptionApplicationDraft(context, profile, el, committed);
     if (tailored) return tailored;
-    const bullets = resumeBulletDraft(context, profile);
-    return bullets ? { value: bullets.answer, source: bullets.sources.join(', ') } : null;
+    if (context.inputType !== 'textarea') return null;
+    const draft = resumeBulletDraft(context, profile) || resumeAnswerDraft(context, profile);
+    return draft ? { value: draft.answer, source: draft.sources.join(', ') } : null;
   });
   let fillBusy = false;
   let stopRequested = false;

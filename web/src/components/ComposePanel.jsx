@@ -262,6 +262,8 @@ const ComposePanel = ({ selectedIds, jobLinkOverride, roleOverride, onClose, onS
             </p>
           </div>
           <button 
+            type="button"
+            aria-label="Close outreach draft"
             onClick={onClose} 
             className="p-2 hover:bg-zinc-800 rounded-full transition-colors text-zinc-400 hover:text-zinc-200"
           >
