@@ -10,6 +10,20 @@ test('only sources employer-domain emails that were actually shown on a public p
 test('refuses to invent contacts from a name and business domain',()=>{
   assert.deepEqual(extractEmails('<p>Recruiter Jane Doe</p>','https://acme.com/jobs','acme.com'),[]);
 });
+test('recognizes general inboxes explicitly published for applications and excludes unrelated ones',()=>{
+  const {extractProfessionalEmails}=require('../services/publicEmailDiscovery');
+  const html='<a href="mailto:hello@acme.com?subject=Application">Apply now</a>'+
+    '<p>Send your resume to contact@acme.com.</p>'+
+    '<p>For accessibility support, send your resume to info@acme.com.</p>'+
+    '<p>Recruitment fraud reporting <a href="mailto:info@acme.com">Apply now</a></p>'+
+    '<a href="mailto:info@acme.com">Contact</a>'+
+    '<a href="mailto:hello@elsewhere.com">Apply now</a>'+
+    '<script>const template = "<a href=\'mailto:info@acme.com\'>Apply now</a>"</script>';
+  const rows=extractProfessionalEmails(html,'https://acme.com/careers','acme.com');
+  assert.deepEqual(rows.map(row=>row.email),['hello@acme.com','contact@acme.com']);
+  assert.ok(rows.every(row=>row.kind==='role_inbox'&&row.applicationContact));
+  assert.deepEqual(extractProfessionalEmails(html,'https://acme.com/privacy','acme.com'),[]);
+});
 test('rejects unrelated domain, no-reply, and unsupported domains',()=>{
   assert.deepEqual(extractEmails('noreply@acme.com jobs@elsewhere.com','https://acme.com','acme.com'),[]);
   assert.equal(normalizeDomain('localhost'),null);
@@ -90,6 +104,12 @@ test('generic inboxes published solely for accommodations or fraud reporting are
   assert.deepEqual(extractEmails(page,'https://acme.com/careers','acme.com').map(row=>row.email),['recruitmentenquiries@acme.com']);
   assert.deepEqual(extractEmails(page+'<p>Apply by sending a CV to careers@acme.com</p>',
     'https://acme.com/careers','acme.com').map(row=>row.email),['recruitmentenquiries@acme.com','careers@acme.com']);
+});
+
+test('fraud banners without paragraph markup do not turn a reporting mailbox into a recruiting inbox', () => {
+  const banner='<div>If you receive any unauthorized, suspicious or fraudulent offers or interview call, <span>Please write an email to us at hr@acme.com.</span> All official emails use @acme.com.</div>';
+  const page=banner+'<p>Join our team by sending a resume to careers@acme.com.</p>';
+  assert.deepEqual(extractEmails(page,'https://acme.com/','acme.com').map(row=>row.email),['careers@acme.com']);
 });
 
 test('the official Amazon jobs hostname can source an address on the mapped employer domain',async()=>{

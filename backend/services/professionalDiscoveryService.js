@@ -44,7 +44,7 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
     for(const row of [...published, ...freshPatterns]){
       if (allowPublicUnverified) {
         if (/fraud|scam|recruitment.?agency|accessibility/i.test(row.sourceUrl || '')) continue;
-        if ((!row.kind || row.kind === 'role_inbox') &&
+        if ((!row.kind || row.kind === 'role_inbox') && row.applicationContact!==true &&
           !/^(?:careers?|jobs?|recruit(?:ing|ment)?|talent|hiring|hr|hrconnect|humancapital|recruitmentenquiries|campus)(?:[._-](?:india|in|careers?|jobs?))?@/i.test(row.email || '')) continue;
       }
       const email=String(row.email||'').trim().toLowerCase(),host=email.split('@')[1];
