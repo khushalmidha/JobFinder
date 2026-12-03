@@ -9,13 +9,25 @@ const generalInbox = /^(?:hello|info|contact)@/i;
 const applicationAction = /\b(?:apply (?:by email|now|for this role)|general application|send (?:us )?(?:your |a )?(?:r[eé]sum[eé]|cv)|email (?:us )?(?:your |a )?(?:r[eé]sum[eé]|cv))\b/i;
 const applicationExclusion = /\b(?:fraud|scam|press|media enquiries|accommodations?|privacy|disabilit\w*|vendors?|agency|support)\b/i;
 
+function fraudReportAddresses(plain, domain) {
+  const excluded = new Set();
+  // Career pages sometimes put these notices in a banner without paragraph markup.
+  const reports = /\b(?:unauthorized|suspicious|fraudulent|fake)\b[^@]{0,100}?\b(?:offers?|interviews?|recruit(?:ing|ment)|jobs?)\b[^@]{0,160}?\b(?:email|write to|write an email|contact|report)\b[^@]{0,100}?([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})/gi;
+  for (const match of plain.matchAll(reports)) {
+    const email = match[1].toLowerCase();
+    if (email.endsWith('@'+domain) || email.split('@')[1]?.endsWith('.'+domain)) excluded.add(email);
+  }
+  return excluded;
+}
+
 function explicitApplicationInboxes(html, url, domain) {
   const results = [];
   if (!/career|\bjobs?\b|hiring|recruit|join|vacanc/i.test(new URL(url).pathname)) return results;
+  const fraudOnly = fraudReportAddresses(html.replace(/<[^>]*>/g,' ').replace(/&#64;|&commat;/gi,'@'),domain);
   const add = raw => {
     const email = raw.toLowerCase();
     const host = email.split('@')[1];
-    if (generalInbox.test(email) && (host === domain || host?.endsWith('.' + domain)))
+    if (generalInbox.test(email) && !fraudOnly.has(email) && (host === domain || host?.endsWith('.' + domain)))
       results.push({email,sourceUrl:url,kind:'role_inbox',name:'',title:'Published application inbox',
         confidence:'published_context',verification:'publicly_listed_not_mailbox_verified',applicationContact:true});
   };
@@ -50,11 +62,12 @@ function extractEmails(html,url,domain) {
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,' ').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&')
     .replace(/&#64;|&commat;/gi,'@').replace(/&nbsp;/gi,' ');
   const mailtos=[...publicCopy.matchAll(/mailto:([^"'?\s<>]+)/gi)].flatMap(m=> { try { return [decodeURIComponent(m[1])]; } catch { return []; } });
+  const fraudOnly = fraudReportAddresses(plain, domain);
   const values=[...plain.matchAll(emailRe)].map(m=>m[0]).concat(mailtos);
   for(const raw of values) {
     const email=String(raw).trim().toLowerCase().replace(/[.,;:]$/,'');
     const host=email.split('@')[1];
-    if(!host || !(host===domain || host.endsWith('.'+domain)) || ignored.test(email)) continue;
+    if(!host || !(host===domain || host.endsWith('.'+domain)) || ignored.test(email) || fraudOnly.has(email)) continue;
     // Page-wide hiring words do not establish that an arbitrary person's
     // address is a recruiting contact. Generic professional inboxes only.
     const score=hiring.test(email.split('@')[0])?85:25;
