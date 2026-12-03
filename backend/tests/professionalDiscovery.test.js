@@ -127,6 +127,30 @@ test('Antigravity handoff lists owned India targets and stages only evidence-bac
   assert.equal(await Contact.countDocuments({}),0);
 });
 
+test('recurring scan stages a pattern once two same-employer personally checked examples are available', async () => {
+  const { importPeople } = require('../services/professionalPeopleService');
+  const Task=require('../models/CareerWatchTask');
+  const domain='checked.example',company='Checked Fixture',sourceUrl='https://checked.example/careers';
+  await Task.create({userId:owner._id,company,employerDomain:domain,domain,careersUrl:sourceUrl,region:'India'});
+  const csv=`name,title,company,source_url\nPriya Singh,Technical Recruiter,${company},${sourceUrl}`;
+  assert.equal((await importPeople({userId:owner._id,csv,dryRun:false})).guessesSaved,0);
+  for(const [index,name] of ['Asha Patel','Bela Shah'].entries()) {
+    await Contact.create({userId:index ? other._id : owner._id,company,hrName:name,
+      email:name.toLowerCase().replace(' ','.')+'@'+domain,ownerVerifiedAt:new Date()});
+  }
+  const scan={userId:owner._id,domains:[domain],dryRun:false,maxRequests:3,
+    companyContext:{company,region:'India'},discover:async()=>({pagesRead:1,requestsUsed:1,emails:[]})};
+  assert.equal((await runDiscovery(scan)).newLeads,0);
+  await Contact.create({userId:owner._id,company,hrName:'Chetan Rao',
+    email:'chetan.rao@'+domain,ownerVerifiedAt:new Date()});
+  assert.equal((await runDiscovery(scan)).newLeads,1);
+  assert.equal((await runDiscovery(scan)).newLeads,0);
+  const candidate=await Lead.findOne({userId:owner._id,domain,inferenceFlag:true}).lean();
+  assert.equal(candidate.email,'priya.singh@'+domain);
+  assert.ok(candidate.patternEvidence.every(example=>example.contactId&&!example.url));
+  assert.equal(await Contact.countDocuments({userId:owner._id}),2);
+});
+
 test('tracker download uses the supplied headers and filters addresses with conflicting duplicates', async () => {
   const email = 'duplicate@employer.example';
   await Contact.create([

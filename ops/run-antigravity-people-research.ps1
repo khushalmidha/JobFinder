@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory)][string] $TargetsCsv,
     [ValidateRange(0, 100000)][int] $Offset = 0,
     [ValidateRange(1, 10)][int] $BatchSize = 4,
-    [string] $Model = 'gemini-4-hydrogen-high'
+    [string] $Model = 'gemini-4-hydrogen-low'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,13 +22,14 @@ $batch
 "@
 Push-Location -LiteralPath $directory
 try {
-    $output = & $cli --model $Model --mode plan --sandbox --print-timeout 3m --output-format json -p $prompt
+    $output = & $cli --model $Model --mode auto --sandbox --print-timeout 3m --output-format json -p $prompt
     $exitCode = $LASTEXITCODE
     $output | Set-Content -LiteralPath (Join-Path $directory 'antigravity-response.json') -Encoding utf8
     if ($exitCode -ne 0) { throw "Antigravity did not complete. Run directory $directory" }
     $envelope = ($output -join [Environment]::NewLine) | ConvertFrom-Json
     if ($envelope.status -eq 'ERROR' -or !$envelope.response) { throw "Antigravity returned no complete research. Run directory $directory" }
-    $result = ($envelope.response.Trim() -replace '^\x60{3}(json)?\s*|\s*\x60{3}$','') | ConvertFrom-Json
+    try { $result = ($envelope.response.Trim() -replace '^\x60{3}(json)?\s*|\s*\x60{3}$','') | ConvertFrom-Json }
+    catch { throw "Antigravity did not return structured research. Review the response in $directory" }
     $allowed = @{}
     foreach ($target in $targets) { $allowed[$target.employer_domain] = $target.company }
     $rows = @($result.people | Where-Object {
