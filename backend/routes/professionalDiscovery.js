@@ -2,6 +2,8 @@ const express=require('express'),ExcelJS=require('exceljs');
 const router=express.Router();router.use(require('../middleware/auth'));
 const Lead=require('../models/ProfessionalLead'),Suppression=require('../models/RecipientSuppression');
 const wrap=fn=>async(req,res)=>{try{await fn(req,res);}catch(error){res.status(400).json({error:error.message});}};
+const literal=value=>{const s=String(value??'');return /^\s*[=+@-]/.test(s)?"'"+s:s;};
+const csvText=(columns,rows)=>[columns.join(','),...rows.map(r=>columns.map(k=>'"'+literal(r[k]).replaceAll('"','""')+'"').join(','))].join('\r\n');
 async function rows(req){
   const kind=req.query.kind;if(kind&&!['recruiter','hiring_manager','role_inbox','engineer'].includes(kind))throw Error('Unknown contact section');
   const blocked=await Suppression.distinct('email',{userId:req.user._id});
@@ -16,6 +18,12 @@ router.get('/leads',wrap(async(req,res)=>res.json({leads:await rows(req)})));
 router.post('/people/import',wrap(async(req,res)=>res.json(await require('../services/professionalPeopleService').importPeople({
   userId:req.user._id,csv:req.body.csv,dryRun:req.body.dryRun??true
 }))));
+router.get('/people/targets',wrap(async(req,res)=>{
+  const targets=await require('../services/professionalPeopleService').researchTargets(req.user._id);
+  res.attachment('jobfinder-india-research-targets.csv');
+  res.set('Content-Type','text/csv; charset=utf-8');
+  return res.send(csvText(['company','employer_domain','careers_url','status','priority'],targets));
+}));
 router.post('/people/apollo',wrap(async(req,res)=>res.json(await require('../services/professionalPeopleService').discoverApolloPeople({
   userId:req.user._id,domain:req.body.domain
 }))));
@@ -79,8 +87,7 @@ router.get('/export',wrap(async(req,res)=>{
   const found=(await rows(req)).filter(row=>!row.inferenceFlag),format=req.query.format||'csv';if(!['csv','xlsx'].includes(format))throw Error('Use CSV or XLSX');
   const columns=['company','companyRegion','domain','name','title','kind','email','sourceUrl','observedAt','verificationStatus','confidence'];
   // Keep cells literal in spreadsheet consumers; never export executable formulas.
-  const literal=value=>{const s=String(value??'');return /^[=+@-]/.test(s)?"'"+s:s;};
-  if(format==='csv'){res.set('Content-Type','text/csv; charset=utf-8');res.attachment('professional-contacts.csv');return res.send([columns.join(','),...found.map(r=>columns.map(k=>'"'+literal(r[k]).replaceAll('"','""')+'"').join(','))].join('\r\n'));}
+  if(format==='csv'){res.set('Content-Type','text/csv; charset=utf-8');res.attachment('professional-contacts.csv');return res.send(csvText(columns,found));}
   const book=new ExcelJS.Workbook(),sheet=book.addWorksheet('Professional contacts');sheet.columns=columns.map(key=>({header:key,key,width:24}));for(const row of found)sheet.addRow(Object.fromEntries(columns.map(k=>[k,literal(row[k])])));
   res.attachment('professional-contacts.xlsx');res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');await book.xlsx.write(res);res.end();
 }));

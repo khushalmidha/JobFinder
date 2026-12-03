@@ -89,6 +89,44 @@ test('manual people preview is side-effect-free and saved identities join a late
   assert.equal(await Contact.countDocuments({ userId: owner._id }), 0);
 });
 
+test('Antigravity handoff lists owned India targets and stages only evidence-backed nonduplicate candidates', async () => {
+  const Task = require('../models/CareerWatchTask');
+  const mapped = {company:'Fixture Employer', employerDomain:'employer.example', domain:'employer.example', careersUrl:'https://employer.example/careers', region:'India'};
+  await Task.create([
+    {...mapped,userId:owner._id},
+    {...mapped,userId:other._id,company:'Other owner only'},
+    {userId:owner._id,company:'Unmapped Company',region:'India',portalStatus:'needs_portal_mapping',
+      domain:'placeholder.invalid',careersUrl:'https://placeholder.invalid/'}
+  ]);
+  const headers = {Authorization:'Bearer '+jwt.sign({_id:String(owner._id)},process.env.JWT_SECRET),'Content-Type':'application/json'};
+  const targets = await (await fetch(base+'/discovery/people/targets',{headers})).text();
+  assert.match(targets, /"Fixture Employer","employer.example","https:\/\/employer.example\/careers","ready"/);
+  assert.match(targets, /"Unmapped Company","","","needs_domain"/);
+  assert.ok(!targets.includes('Other owner only'));
+  const sourceUrl = mapped.careersUrl;
+  await Lead.create(['Asha Patel','Bela Shah'].map(name=>({userId:owner._id,email:name.toLowerCase().replace(' ','.')+'@employer.example',
+    domain:mapped.employerDomain,company:mapped.company,name,kind:'recruiter',sourceUrl,observedAt:new Date()})));
+  await Suppression.create({userId:owner._id,email:'blocked.person@employer.example',source:'owner_block',reason:'Fixture suppression'});
+  const csv = [
+    'employer_domain,name_if_published,exact_title,role_source_url',
+    'employer.example,Priya Singh,Campus Recruiter,https://employer.example/team',
+    'employer.example,Blocked Person,Hiring Manager,https://employer.example/team',
+    'impostor.example,Unknown Person,Hiring Manager,https://employer.example/team'
+  ].join('\n');
+  const importCsv = async dryRun => (await fetch(base+'/discovery/people/import',{method:'POST',headers,body:JSON.stringify({csv,dryRun})})).json();
+  const preview = await importCsv(true);
+  assert.equal(preview.guessPreviewCount,1);
+  assert.equal(preview.excluded.length,1);
+  assert.equal(await Lead.countDocuments({inferenceFlag:true}),0);
+  assert.equal((await importCsv(false)).guessesSaved,1);
+  assert.equal((await importCsv(false)).guessesSaved,0);
+  const candidate=await Lead.findOne({inferenceFlag:true}).lean();
+  assert.equal(candidate.email,'priya.singh@employer.example');
+  assert.equal(candidate.verificationStatus,'inferred_unverified');
+  assert.equal(candidate.patternEvidence.length,2);
+  assert.equal(await Contact.countDocuments({}),0);
+});
+
 test('tracker download uses the supplied headers and filters addresses with conflicting duplicates', async () => {
   const email = 'duplicate@employer.example';
   await Contact.create([
