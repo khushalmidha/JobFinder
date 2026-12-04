@@ -4,7 +4,8 @@ const Lead=require('../models/ProfessionalLead'),Suppression=require('../models/
 const {fetchCompanyEmails,normalizeDomain,allowedDiscoveryDomain}=require('./publicEmailDiscovery');
 const {reserveResearch,policyFor,releaseUnusedRequests}=require('./researchBudgetService');
 const {verifyAtsEvidence,isEmployerPage}=require('./publishedAtsContacts');
-async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyContext=null,saveToContacts=false,allowPublicUnverified=false,preferFreshSource=false,discover=fetchCompanyEmails,reserve=reserveResearch}={}){
+const recruitingKinds = ['recruiter', 'hiring_manager', 'role_inbox'];
+async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyContext=null,saveToContacts=false,allowPublicUnverified=false,preferFreshSource=false,publishedRecruitingOnly=false,discover=fetchCompanyEmails,reserve=reserveResearch}={}){
   if(!mongoose.isValidObjectId(userId))throw Error('Owned discovery login required');
   if(!Array.isArray(domains)||!domains.length||domains.length>100||domains.some(d=>typeof d!=='string'||!allowedDiscoveryDomain(normalizeDomain(d))))throw Error('Provide 1 to 100 employer domains');
   if(typeof dryRun!=='boolean'||!Number.isInteger(maxRequests)||maxRequests<1||maxRequests>500)throw Error('Use boolean dryRun and 1 to 500 total requests');
@@ -21,11 +22,11 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
     if(process.env.RESEARCH_STOP==='true'||(await policyFor(userId)).stopped){report.companies.push({domain,requestsUsed:0,emailsFound:0,status:'stopped'});continue;}
     if(remaining<2){report.companies.push({domain,requestsUsed:0,emailsFound:0,status:'budget_exhausted'});continue;}
     const allowance=Math.min(20,remaining,Math.max(2,Math.floor(remaining/(selected.length-index))));
-    const repository=require('./corporateRepositoryDiscovery'),repoSource=repository.sourceFor(domain),withRepository=!!repoSource&&allowance>=3&&discover===fetchCompanyEmails;
+    const repository=require('./corporateRepositoryDiscovery'),repoSource=repository.sourceFor(domain),withRepository=!publishedRecruitingOnly&&!!repoSource&&allowance>=3&&discover===fetchCompanyEmails;
     const result=await discover(domain,{preferredUrl:companyContext?.careersUrl,preferFreshSource,maxRequests:allowance-(withRepository?1:0),maxRuntimeSeconds:policy?.maxRuntimeSeconds||30,shouldStop:async()=>process.env.RESEARCH_STOP==='true'||(await policyFor(userId)).stopped});
     if(withRepository&&process.env.RESEARCH_STOP!=='true'&&!(await policyFor(userId)).stopped){const extra=await repository.discoverCorporateRepository(domain);result.emails=[...(result.emails||[]),...extra.emails];result.requestsUsed=(result.requestsUsed||0)+extra.requestsUsed;}
     report.requestsUsed+=result.requestsUsed||0;let count=0;
-    for (const person of result.people || []) {
+    for (const person of publishedRecruitingOnly ? [] : result.people || []) {
       const company = companyContext?.company || names.get(domain) || domain;
       const identity = JSON.stringify([domain, person.name.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' ')]);
       report.peopleFound++;
@@ -34,11 +35,12 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
         { upsert: true }
       );
     }
-    const published = (result.emails || []).filter(row => !row.inferenceFlag);
-    const manualPeople = published.length >= 2 ? await Person.find({
+    const published = (result.emails || []).filter(row => !row.inferenceFlag &&
+      (!publishedRecruitingOnly || recruitingKinds.includes(row.kind)));
+    const manualPeople = !publishedRecruitingOnly && published.length >= 2 ? await Person.find({
       userId, domain, sourceType: 'manual', observedAt: { $gte: new Date(Date.now() - 90 * 86400000) }
     }).limit(100).lean() : [];
-    const freshPatterns = manualPeople.length ? require('./professionalPatternService').inferCandidates({
+    const freshPatterns = publishedRecruitingOnly ? [] : manualPeople.length ? require('./professionalPatternService').inferCandidates({
       people: [...(result.people || []), ...manualPeople], published, domain
     }).map(row => ({ ...row, identitySourceUrl: row.sourceUrl, sourceUrl: row.patternEvidence[0].url })) : (result.emails || []).filter(row => row.inferenceFlag);
     for(const row of [...published, ...freshPatterns]){
@@ -52,7 +54,8 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
       if(!email||(!corporate&&!(host===domain||host?.endsWith('.'+domain)))||!row.sourceUrl)continue;
       const source=new URL(row.sourceUrl), ats=verifyAtsEvidence(row,domain);
       if(source.protocol!=='https:'||(!corporate&&!ats&&!isEmployerPage(source.hostname,domain)))continue;
-      const [suppressed,duplicates]=await Promise.all([Suppression.exists({userId,email}),Contact.find({userId,email:{$regex:'^'+email.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$',$options:'i'}}).lean()]);
+      const address = { $regex: '^'+email.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'$', $options: 'i' };
+      const [suppressed,duplicates]=await Promise.all([Suppression.exists({userId,email:address}),Contact.find({userId,email:address}).lean()]);
       if(suppressed||duplicates.some(c=>c.suppressedAt||c.optOutAt||c.deliverabilityStatus==='invalid'||c.verificationStatus==='invalid'||['bounced','removed','replied','reply_received','positive_response','negative_response'].includes(c.status))){report.suppressed++;continue;}
       const lead={userId,email,domain,company:companyContext?.company||names.get(domain)||domain,companyRegion:companyContext?.region||regions.get(domain)||'Unknown',regionPriority:(companyContext?.region||regions.get(domain))==='India'?1:0,name:row.name||'',title:row.title||'Public recruiting inbox',kind:['recruiter','hiring_manager','role_inbox','engineer'].includes(row.kind)?row.kind:'role_inbox',sourceUrl:row.sourceUrl,observedAt:new Date(),publishedAt:row.publishedAt,inferenceFlag:row.inferenceFlag===true,pattern:row.pattern,patternEvidence:row.patternEvidence||[],verificationStatus:row.inferenceFlag===true?'inferred_unverified':'publicly_listed_not_mailbox_verified',confidence:row.confidence||'published',sourceType:corporate?'official_corporate_repository':row.inferenceFlag===true?'pattern_inference':'official_public_page'};
       const existing=await Lead.exists({userId,email});if(existing)report.existingLeads++;else report.newLeads++;
@@ -97,4 +100,16 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
   }
   return report;
 }
-module.exports={runDiscovery};
+async function scanCompanyContacts({userId, domain, scan=runDiscovery}) {
+  if (typeof domain !== 'string' || !/^[a-z0-9.-]{1,253}$/i.test(domain.trim()) || !allowedDiscoveryDomain(normalizeDomain(domain)))
+    throw Error('Enter the employer’s official website domain');
+  const employer = normalizeDomain(domain);
+  const report = await scan({userId, domains:[employer], dryRun:false, maxRequests:12,
+    allowPublicUnverified:true, publishedRecruitingOnly:true});
+  const leads = await Lead.find({userId, domain:employer, email:{$in:report.leads.map(row=>row.email)},
+    kind:{$in:recruitingKinds}, inferenceFlag:{$ne:true}, sourceType:'official_public_page'})
+    .select('email company name title kind sourceUrl importedToContactAt').sort({kind:1,email:1}).limit(100).lean();
+  const result = report.companies[0];
+  return {leads, requestsUsed:report.requestsUsed, status:result?.status, limitedByRobots:result?.limitedByRobots===true};
+}
+module.exports={runDiscovery,scanCompanyContacts,recruitingKinds};

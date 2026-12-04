@@ -3,7 +3,7 @@ const assert=require('node:assert/strict'),mongoose=require('mongoose'),express=
 const {MongoMemoryServer}=require('mongodb-memory-server');
 const User=require('../models/User'),Lead=require('../models/ProfessionalLead'),Suppression=require('../models/RecipientSuppression'),Contact=require('../models/Contact'),Policy=require('../models/ResearchPolicy'),Usage=require('../models/ResearchUsage');
 const {fetchCompanyEmails,extractProfessionalEmails}=require('../services/publicEmailDiscovery');
-const {runDiscovery}=require('../services/professionalDiscoveryService');
+const {runDiscovery,scanCompanyContacts}=require('../services/professionalDiscoveryService');
 let mongo,owner,other,server,base;
 before(async()=>{process.env.JWT_SECRET='professional-discovery-fixture';process.env.CONTACT_ADMISSION_ENABLED='false';mongo=await MongoMemoryServer.create();await mongoose.connect(mongo.getUri());await Promise.all([User,Lead,Suppression,Contact,Policy,Usage].map(M=>M.init()));const app=express();app.use(express.json());app.use('/discovery',require('../routes/professionalDiscovery'));server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));base='http://127.0.0.1:'+server.address().port;},{timeout:300000});
 after(async()=>{if(server)await new Promise(r=>server.close(r));await mongoose.disconnect();if(mongo)await mongo.stop();});
@@ -27,6 +27,44 @@ test('dry-run has no lead/contact writes; apply dedupes, honours owner suppressi
  await runDiscovery({...data,dryRun:false});const repeated=await runDiscovery({...data,dryRun:false});assert.equal(repeated.existingLeads,1);assert.equal(await Lead.countDocuments(),1);assert.equal(await Contact.countDocuments(),0);assert.equal((await Lead.findOne()).verificationStatus,'publicly_listed_not_mailbox_verified');
  await runDiscovery({...data,userId:other._id,dryRun:false});assert.equal(await Lead.countDocuments(),3);
  await assert.rejects(runDiscovery({...data,maxRequests:500}),/budget/);
+});
+test('company capture stages only published recruiting evidence and imports owned, unsuppressed selections once',async()=>{
+ const headers={'Content-Type':'application/json',Authorization:'Bearer '+jwt.sign({_id:String(owner._id)},process.env.JWT_SECRET)};
+ const denied=await fetch(base+'/discovery/company-capture/scan',{
+  method:'POST',headers,body:JSON.stringify({domain:'in.linkedin.com'})
+ });
+ assert.equal(denied.status,400);
+ await Suppression.collection.insertOne({userId:owner._id,email:'Legacy@employer.example'});
+ const sourceUrl='https://employer.example/careers';
+ const result=await scanCompanyContacts({userId:owner._id,domain:'WWW.Employer.example',scan:options=>runDiscovery({
+  ...options,discover:async()=>({requestsUsed:2,pagesRead:1,emails:[
+   {email:'jobs@employer.example',sourceUrl,kind:'role_inbox'},
+   {email:'recruiter@employer.example',sourceUrl,kind:'recruiter'},
+   {email:'legacy@employer.example',sourceUrl,kind:'hiring_manager'},
+   {email:'engineer@employer.example',sourceUrl,kind:'engineer'},
+   {email:'guess@employer.example',sourceUrl,kind:'hiring_manager',inferenceFlag:true},
+  ]})
+ })});
+ assert.deepEqual(result.leads.map(row=>row.email).sort(),['jobs@employer.example','recruiter@employer.example']);
+ assert.equal(await Contact.countDocuments(),0);
+ const [recruiter,inbox]=result.leads;
+ assert.equal(recruiter.kind,'recruiter');
+ const foreign=await Lead.create({userId:other._id,email:'foreign@employer.example',domain:'employer.example',
+  company:'Employer',sourceUrl,kind:'recruiter',observedAt:new Date()});
+ const guessed=await Lead.create({userId:owner._id,email:'guess@employer.example',domain:'employer.example',
+  company:'Employer',sourceUrl,kind:'recruiter',observedAt:new Date(),inferenceFlag:true});
+ await Suppression.collection.insertOne({userId:owner._id,email:'Jobs@employer.example'});
+ const importer=require('../services/professionalSheetService').importLeads;
+ const input={userId:owner._id,leadIds:[recruiter._id,inbox._id,foreign._id,guessed._id],companyCapture:true,
+  allowPublicUnverified:true,domainCheck:async()=>({status:'mx_found',hosts:['mx.employer.example']}),
+  probe:async()=>({status:'server_reached',mailboxVerified:false})};
+ const imported=await importer(input);
+ assert.equal(imported.added,1);
+ assert.equal(imported.excluded,3);
+ assert.equal(imported.mailboxesVerified,0);
+ assert.equal((await Contact.findOne({userId:owner._id})).deliverabilityStatus,'unverified');
+ assert.equal((await importer(input)).duplicates,1);
+ assert.equal(await Contact.countDocuments(),1);
 });
 test('lead API and CSV/XLSX exports are owner scoped and suppress newly blocked addresses',async()=>{
  const record={email:'hiring@employer.example',domain:'employer.example',company:'Employer',kind:'hiring_manager',name:'=FORMULA()',title:'Hiring Manager',sourceUrl:'https://employer.example/careers',observedAt:new Date()};

@@ -15,3 +15,7 @@ Smart Apply → AI drafts and submitted answers can use Gemini Flash-Lite, Groq 
 A direct manual click on a supported form's final Submit button records eligible answers in browser storage. Application-specific answers stay tied to that form. Standard profile questions such as “Introduce yourself” can be reused on other forms with the exact same question and control. The extension labels reused answers separately and checks current choices before filling. Clear them or turn off learning from the same panel. This captures a browser form event. Acceptance by the employer must be confirmed on their page. Custom submission flows with no native form event may require the explicit remember action.
 
 Reload the unpacked extension from its existing browser listing to keep its storage. Reload open job tabs afterward.
+
+## Company Contacts
+
+Right-click the toolbar icon on the employer’s website and choose **Find company contacts**. Confirm the domain, scan the public sources, and save the selected recruiter, hiring-manager or recruiting-inbox addresses to JobFinder. See [Company Contacts setup](../docs/COMPANY_CONTACT_CAPTURE.md).
