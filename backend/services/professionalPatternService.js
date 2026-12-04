@@ -74,7 +74,7 @@ function inferCandidates({ people = [], published = [], domain } = {}) {
   const observed = new Map(Object.keys(formats).map(format => [format, new Map()]));
   for (const row of published) {
     const name = nameParts(row.name);
-    if (!name || row.inferenceFlag || !row.sourceUrl || row.email?.split('@')[1] !== domain) continue;
+    if (!name || row.inferenceFlag || (!row.sourceUrl && !row.sourceContactId) || row.email?.split('@')[1] !== domain) continue;
     for (const [format, render] of Object.entries(formats)) {
       if (render(name) === row.email.split('@')[0]) observed.get(format).set(name.first + ' ' + name.last, row);
     }
@@ -99,7 +99,9 @@ function inferCandidates({ people = [], published = [], domain } = {}) {
   }
   return [...proposed].filter(([, entry]) => entry.identity).slice(0, 50).map(([email, { person, kind }]) => ({
     ...person, kind, email, inferenceFlag: true, confidence: 'pattern_inferred_not_verified', verification: 'inferred_unverified',
-    pattern, patternEvidence: evidence.map(row => ({ email: row.email, url: row.sourceUrl }))
+    pattern, patternEvidence: evidence.map(row => row.sourceContactId
+      ? { email: row.email, contactId: row.sourceContactId }
+      : { email: row.email, url: row.sourceUrl })
   }));
 }
 

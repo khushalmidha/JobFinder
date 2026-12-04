@@ -72,6 +72,8 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
     }
     report.emailsFound+=count;
     report.companies.push({domain,requestsUsed:result.requestsUsed||0,emailsFound:count,status:result.pagesRead===0 && !count ? 'source_unavailable' : 'complete',limitedByRobots:result.limitedByRobots===true,reason:result.reason||null});
+    if(!dryRun && result.pagesRead>0 && companyContext?.region==='India' && companyContext.company)
+      report.newLeads += await require('./professionalPeopleService').refreshPeopleCandidates(userId,domain,companyContext.company);
   }
   if(reserve===reserveResearch)await releaseUnusedRequests(userId,maxRequests,report.requestsUsed,reservedAt);
   if(!dryRun&&saveToContacts&&report.leads.length){
