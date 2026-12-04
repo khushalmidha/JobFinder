@@ -120,11 +120,12 @@ export function CompanyContacts({ token, backendUrl, openSettings, initialDomain
     {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
     {leadRows.length > 0 && <section className="space-y-3" aria-label="Published contacts">
       <div className="flex flex-wrap items-center gap-2">
-        <label className="text-sm">Role <select value={role} onChange={event => setRole(event.target.value)}
-          className="ml-1 rounded-lg border border-zinc-700 bg-zinc-900 p-2">
+        <label className="text-sm" htmlFor="capture-role">Role</label>
+        <select id="capture-role" value={role} onChange={event => setRole(event.target.value)}
+          className="rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-sm">
           <option value="">All roles</option>
           {Object.entries(labels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-        </select></label>
+        </select>
         <button type="button" className={button} onClick={toggleVisible}
           disabled={!selectable.length || Boolean(busy)}>Toggle visible contacts</button>
       </div>

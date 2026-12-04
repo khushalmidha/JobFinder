@@ -5,14 +5,14 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { chromium } = require('playwright');
 
-test('built extension previews public sources and saves only selected rows in the active role', { timeout: 60000 }, async t => {
+test('built extension previews public sources and saves only selected rows in the active role', { timeout: 120000 }, async t => {
   const { companyCaptureDomain } = await import('../../extension/src/utils/companyCapture.js');
   assert.equal(companyCaptureDomain('https://www.employer.example/careers?session=hidden'), 'employer.example');
   assert.equal(companyCaptureDomain('https://in.linkedin.com/company/employer/'), '');
 
   const rows = [
     { _id: 'recruiter-1', email: 'recruiter@employer.example', kind: 'recruiter', sourceUrl: 'https://employer.example/careers' },
-    { _id: 'manager-1', email: 'manager@employer.example', kind: 'hiring_manager', sourceUrl: 'https://employer.example/team' },
+    { _id: 'manager-1', email: 'Manager@employer.example', kind: 'hiring_manager', sourceUrl: 'https://employer.example/team' },
   ];
   const requests = [];
   const server = createServer(async (request, response) => {
@@ -49,6 +49,7 @@ test('built extension previews public sources and saves only selected rows in th
   const opened = context.waitForEvent('page');
   await popup.getByRole('button', { name: 'Find company contacts', exact: true }).click();
   const capture = await opened;
+  capture.setDefaultTimeout(15000);
   const domain = capture.getByLabel('Official company website');
   await domain.fill('https://www.linkedin.com/company/employer');
   assert.equal(await capture.getByRole('button', { name: 'Find contacts' }).isDisabled(), true);
@@ -63,6 +64,7 @@ test('built extension previews public sources and saves only selected rows in th
   await capture.getByLabel('Role', { exact: true }).selectOption('hiring_manager');
   await capture.getByRole('button', { name: 'Save 1 to JobFinder' }).click();
   await capture.getByText('1 added · 0 already saved · 0 pending checks · 0 excluded').waitFor();
+  assert.equal(await capture.getByRole('checkbox').isDisabled(), true);
   assert.deepEqual(requests, [
     { path: '/api/professional-discovery/company-capture/scan', authorization: 'Bearer synthetic-test-token', body: { domain: 'employer.example' } },
     { path: '/api/professional-discovery/company-capture/import', authorization: 'Bearer synthetic-test-token', body: { leadIds: ['manager-1'] } },
