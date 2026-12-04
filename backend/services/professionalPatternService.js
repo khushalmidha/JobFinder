@@ -4,10 +4,11 @@ const recruiter = /\b(?:recruit(?:er|ers|ing|ment)|talent acquisition|talent par
 const manager = /\b(?:hiring manager|(?:engineering|software|machine learning|applied ai|quant(?:itative)?(?: research| engineering)?) (?:manager|lead|director)|(?:head|director|manager) of (?:engineering|software|machine learning|applied ai|quant(?:itative)?(?: research| engineering)?)|technical lead|team lead)\b/i;
 const executive = /\b(?:founder|co-founder|cofounder|ceo|chief executive officer|cto|chief technology officer|(?:vp|vice president)(?: of)? (?:engineering|technology|product|ai))\b/i;
 const engineer = /\b(?:software engineer|software developer|sde|backend engineer|frontend engineer|full.?stack engineer|machine learning engineer)\b/i;
+const indiaEngineeringLead = /\b(?:svp|vp|(?:senior )?vice president)(?:\s+(?:of|for))?[\s,]+engineering\b[^.]{0,80}\b(?:india site lead(?:er)?|site lead(?:er)? for india)\b/i;
 
 function kindForTitle(title = '', { smallStartup = false } = {}) {
   if (recruiter.test(title)) return 'recruiter';
-  if (manager.test(title)) return 'hiring_manager';
+  if (manager.test(title) || indiaEngineeringLead.test(title)) return 'hiring_manager';
   if (smallStartup && executive.test(title)) return 'hiring_manager';
   return engineer.test(title) ? 'engineer' : null;
 }

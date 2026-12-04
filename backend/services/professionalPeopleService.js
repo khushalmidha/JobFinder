@@ -14,6 +14,7 @@ const { searchApolloPeople } = require('./leadAgencyService');
 const normalizedName = name => name.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
 const bounded = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const regexLiteral = value => value.replace(/[.*+?^$${}()|[\]\\]/g, '\\$&');
+const emailMatch = email => new RegExp('^'+regexLiteral(email)+'$','i');
 
 function sourceLink(value, domain) {
   try {
@@ -78,7 +79,9 @@ async function patternPreview(userId, people) {
     verificationStatus:{$ne:'invalid'}, deliverabilityStatus:{$ne:'invalid'},
     email:{$in:domains.map(domain=>new RegExp('@'+regexLiteral(domain)+'$','i'))}
   }).select('company email hrName').lean()]);
-  const checkedBlocks = checked.length ? new Set(await Suppression.distinct('email',{userId,email:{$in:checked.map(row=>row.email.toLowerCase())}})) : new Set();
+  const checkedBlocks = checked.length ? new Set((await Suppression.distinct('email',{
+    userId,email:{$in:checked.map(row=>emailMatch(row.email))}
+  })).map(email=>email.toLowerCase())) : new Set();
   const targetKeys = new Set(people.map(person => JSON.stringify([person.domain, normalizedName(person.name)])));
   const proposed = domains.flatMap(domain => {
     const identities = new Map([...savedPeople, ...people].filter(person => person.domain === domain)
@@ -93,11 +96,11 @@ async function patternPreview(userId, people) {
   });
   const emails = proposed.map(row => row.email);
   if (!emails.length) return [];
-  const caseInsensitive = emails.map(email => new RegExp('^' + regexLiteral(email) + '$', 'i'));
+  const caseInsensitive = emails.map(emailMatch);
   const [contacts, blocked, leads] = await Promise.all([
     Contact.distinct('email',{userId,email:{$in:caseInsensitive}}),
-    Suppression.distinct('email',{userId,email:{$in:emails}}),
-    Lead.distinct('email',{userId,email:{$in:emails}})
+    Suppression.distinct('email',{userId,email:{$in:caseInsensitive}}),
+    Lead.distinct('email',{userId,email:{$in:caseInsensitive}})
   ]);
   const skip = new Set([...contacts, ...blocked, ...leads].map(email => email.toLowerCase()));
   return proposed.filter(row => !skip.has(row.email));
@@ -112,10 +115,10 @@ async function savePeopleCandidates(userId, people, candidates) {
   for (const candidate of candidates) {
     const person = people.find(row => row.domain === candidate.domain && normalizedName(row.name) === normalizedName(candidate.name));
     const { email, pattern, patternEvidence } = candidate;
-    if (blocked.has(companyKey(person.company)) || await Suppression.exists({ userId, email })) continue;
+    if (blocked.has(companyKey(person.company)) || await Suppression.exists({ userId, email:emailMatch(email) })) continue;
     const now = new Date();
     const result = await Lead.updateOne({userId,email},{$setOnInsert:{
-      userId,email,domain:person.domain,company:person.company,companyRegion:'India',regionPriority:1,
+      domain:person.domain,company:person.company,companyRegion:'India',regionPriority:1,
       name:person.name,title:person.title,kind:person.kind,sourceUrl:person.sourceUrl,observedAt:now,
       sourceType:'pattern_inference',inferenceFlag:true,verificationStatus:'inferred_unverified',
       confidence:'pattern_inferred_not_verified',pattern,patternEvidence,
@@ -153,7 +156,7 @@ async function importPeople({ userId, csv, dryRun = true }) {
     const identity = JSON.stringify([domain, normalizedName(name)]);
     if (seen.has(identity)) { excluded.push({ row: index + 2, reason: 'Duplicate in this file' }); continue; }
     seen.add(identity);
-    if (!dryRun) await Person.updateOne({ userId, identity }, { $setOnInsert: { userId, identity,
+    if (!dryRun) await Person.updateOne({ userId, identity }, { $setOnInsert: {
       company: companyTasks[0].company, domain, name, title, kind, sourceUrl, sourceType: 'manual', observedAt: new Date() } }, { upsert: true });
     accepted.push({ name, title, company: companyTasks[0].company, domain, kind, sourceUrl });
   }
