@@ -106,7 +106,7 @@ test('Antigravity handoff lists owned India targets and stages only evidence-bac
   const sourceUrl = mapped.careersUrl;
   await Lead.create(['Asha Patel','Bela Shah'].map(name=>({userId:owner._id,email:name.toLowerCase().replace(' ','.')+'@employer.example',
     domain:mapped.employerDomain,company:mapped.company,name,kind:'recruiter',sourceUrl,observedAt:new Date()})));
-  await Suppression.create({userId:owner._id,email:'blocked.person@employer.example',source:'owner_block',reason:'Fixture suppression'});
+  await Suppression.create({userId:owner._id,email:'Blocked.Person@employer.example',source:'owner_block',reason:'Fixture legacy suppression'});
   const csv = [
     'employer_domain,name_if_published,exact_title,role_source_url',
     'employer.example,Priya Singh,Campus Recruiter,https://employer.example/team',
@@ -118,7 +118,9 @@ test('Antigravity handoff lists owned India targets and stages only evidence-bac
   assert.equal(preview.guessPreviewCount,1);
   assert.equal(preview.excluded.length,1);
   assert.equal(await Lead.countDocuments({inferenceFlag:true}),0);
-  assert.equal((await importCsv(false)).guessesSaved,1);
+  const concurrent = await Promise.all(Array.from({length:5},()=>importCsv(false)));
+  assert.ok(concurrent.every(result=>result.accepted?.length===2));
+  assert.equal(concurrent.reduce((sum,result)=>sum+result.guessesSaved,0),1);
   assert.equal((await importCsv(false)).guessesSaved,0);
   const candidate=await Lead.findOne({inferenceFlag:true}).lean();
   assert.equal(candidate.email,'priya.singh@employer.example');

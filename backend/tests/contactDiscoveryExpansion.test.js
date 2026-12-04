@@ -6,7 +6,8 @@ const { trackerRow } = require('../services/outreachTrackerService');
 
 test('role discovery covers India recruiting and technical managers; company evidence limits startup leaders', () => {
   for (const title of ['Recruiter', 'University Recruiter', 'Technical Talent Partner', 'HR', 'Graduate Hiring']) assert.equal(kindForTitle(title), 'recruiter');
-  for (const title of ['Hiring Manager', 'Engineering Manager', 'Quant Research Manager', 'Head of Engineering']) assert.equal(kindForTitle(title), 'hiring_manager');
+  for (const title of ['Hiring Manager', 'Engineering Manager', 'Quant Research Manager', 'Head of Engineering', 'SVP, Engineering and India Site Leader'])
+    assert.equal(kindForTitle(title), 'hiring_manager');
   assert.equal(kindForTitle('CEO'), null);
   const leader = { '@type': 'Person', name: 'Example Lead', jobTitle: 'VP of Engineering', email: 'example.lead@employer.example',
     worksFor: { url: 'https://employer.example', numberOfEmployees: { maxValue: 25 } }
