@@ -63,6 +63,18 @@ router.get('/background-status',wrap(async(req,res)=>{
     indiaEmployerDomains:coveredDomains.length,unmappedIndiaTasks});
 }));
 router.post('/scan',wrap(async(req,res)=>res.json(await require('../services/professionalDiscoveryService').runDiscovery({userId:req.user._id,domains:req.body.domains,dryRun:req.body.dryRun===undefined?true:req.body.dryRun,maxRequests:req.body.maxRequests===undefined?25:req.body.maxRequests,saveToContacts:req.body.saveToContacts===true}))));
+router.post('/company-capture/scan',wrap(async(req,res)=>{
+  const result=await require('../services/professionalDiscoveryService').scanCompanyContacts({
+    userId:req.user._id,domain:req.body.domain,sourceUrl:req.body.sourceUrl
+  });
+  res.json(result);
+}));
+router.post('/company-capture/import',wrap(async(req,res)=>{
+  const result=await require('../services/professionalSheetService').importLeads({
+    userId:req.user._id,leadIds:req.body.leadIds,companyCapture:true,allowPublicUnverified:true
+  });
+  res.json(result);
+}));
 router.post('/import',wrap(async(req,res)=>res.json(await require('../services/professionalSheetService').importLeads({userId:req.user._id,leadIds:req.body.leadIds}))));
 router.post('/google-sheet',wrap(async(req,res)=>{
   const { GOOGLE_CONTACT_SHEET_OWNER, GOOGLE_CONTACT_SHEET_ID, GOOGLE_CONTACT_SHEET_TAB, GOOGLE_CONTACT_SHEET_TOKEN } = process.env;

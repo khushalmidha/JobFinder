@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
-import { Settings, Sparkles, Send, MailOpen, ClipboardPaste, Zap, Briefcase } from 'lucide-react';
+import { Settings, Sparkles, Send, MailOpen, ClipboardPaste, Zap, Briefcase, Users } from 'lucide-react';
 import { AutoApplyPanel } from './components/AutoApplyPanel';
+import { CompanyContacts } from './components/CompanyContacts';
 import { getApplicationTab, sendToApplicationTab } from './utils/applicationTab.js';
+import { companyCaptureMode, companyCaptureUrl } from './utils/companyCapture.js';
 
-const Popup = ({ launchError }) => {
+const Popup = ({ launchError, currentUrl }) => {
   const [activeTab, setActiveTab] = useState('auto-apply');
   const [token, setToken] = useState('');
   const [backendUrl, setBackendUrl] = useState('https://jobfinder.3.90.33.57.sslip.io');
@@ -144,6 +146,12 @@ const Popup = ({ launchError }) => {
     }
   };
 
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (params.get('mode') === companyCaptureMode) {
+    return <CompanyContacts token={token} backendUrl={backendUrl} openSettings={openSettings}
+      initialDomain={params.get('website') || ''} />;
+  }
+
   return (
     <div className="w-[430px] min-h-[580px] max-h-[640px] flex flex-col font-sans bg-zinc-950 text-zinc-100 shadow-2xl select-none">
       {/* Top Header */}
@@ -160,6 +168,11 @@ const Popup = ({ launchError }) => {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <button type="button" title="Find company contacts" aria-label="Find company contacts"
+            onClick={() => chrome.tabs.create({ url: companyCaptureUrl(currentUrl) })}
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-yellow-400 hover:bg-zinc-800 transition">
+            <Users className="w-4 h-4" />
+          </button>
           <button 
             onClick={() => window.open('http://localhost:5173/jobs', '_blank')} 
             className="p-1.5 rounded-lg text-zinc-400 hover:text-yellow-400 hover:bg-zinc-800 transition"
@@ -302,9 +315,12 @@ const Popup = ({ launchError }) => {
 
 async function launch() {
   let launchError = '';
-  if (!new URLSearchParams(location.hash.slice(1)).has('tab') && chrome.extension.getViews({ type: 'popup' }).includes(window)) {
+  let currentUrl = '';
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (!params.has('tab') && !params.has('mode') && chrome.extension.getViews({ type: 'popup' }).includes(window)) {
     try {
       const tab = await getApplicationTab();
+      currentUrl = tab.url;
       const url = new URL(tab.url);
       if (['http:', 'https:'].includes(url.protocol) && !/(^|\.)linkedin\.com$/i.test(url.hostname) && url.hostname !== 'mail.google.com') {
         const { smartApplyFillOnOpen } = await chrome.storage.local.get('smartApplyFillOnOpen');
@@ -315,6 +331,6 @@ async function launch() {
       }
     } catch (error) { launchError = error.message; }
   }
-  createRoot(document.getElementById('root')).render(<Popup launchError={launchError} />);
+  createRoot(document.getElementById('root')).render(<Popup launchError={launchError} currentUrl={currentUrl} />);
 }
 void launch();

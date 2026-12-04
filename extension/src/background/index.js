@@ -3,9 +3,19 @@
  */
 
 import { draftSettingsKey, generateFieldDrafts } from '../utils/fieldDraftProviders.js';
+import { companyCaptureMode, companyCaptureUrl } from '../utils/companyCapture.js';
 
 chrome.runtime.onInstalled.addListener(() => {
   console.log('JobFinder AI Auto-Apply extension installed.');
+  chrome.contextMenus.removeAll(() => chrome.contextMenus.create({
+    id: companyCaptureMode,
+    title: 'Find company contacts',
+    contexts: ['action'],
+  }));
+});
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === companyCaptureMode) chrome.tabs.create({ url: companyCaptureUrl(tab?.url) });
 });
 
 // Message listener for coordinating content script, popup, and backend
