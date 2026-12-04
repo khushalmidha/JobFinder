@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { companyCaptureDomain } from '../utils/companyCapture.js';
+import { companyCaptureDomain, companyCaptureSource } from '../utils/companyCapture.js';
 
 const labels = { recruiter: 'Recruiter / HR', hiring_manager: 'Hiring manager', role_inbox: 'Recruiting inbox' };
 const button = 'rounded-lg border border-zinc-700 px-3 py-2 text-sm font-semibold disabled:opacity-50';
@@ -58,7 +58,8 @@ export function CompanyContacts({ token, backendUrl, openSettings, initialDomain
     setLeadRows([]);
     setSelected(new Set());
     try {
-      const result = await request('scan', { domain });
+      const sourceUrl = companyCaptureSource(domainInput.trim());
+      const result = await request('scan', { domain, ...(sourceUrl ? { sourceUrl } : {}) });
       setLeadRows(result.leads);
       setSelected(new Set(result.leads.filter(row => !row.importedToContactAt).map(row => row._id)));
       const summary = result.leads.length ? `${result.leads.length} published contacts found.` :

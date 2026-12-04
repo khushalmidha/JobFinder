@@ -13,9 +13,16 @@ export function companyCaptureDomain(value) {
   }
 }
 
+export function companyCaptureSource(value) {
+  if (!companyCaptureDomain(value)) return '';
+  const url = new URL(value.includes('://') ? value : 'https://' + value);
+  if (url.protocol !== 'https:' || url.port || !/career|jobs?|hiring|join|recruit|contact|team/i.test(url.pathname)) return '';
+  return url.origin + url.pathname;
+}
+
 export function companyCaptureUrl(value) {
   const params = new URLSearchParams({ mode: companyCaptureMode });
-  const domain = companyCaptureDomain(value || '');
-  if (domain) params.set('domain', domain);
+  const website = companyCaptureSource(value || '') || companyCaptureDomain(value || '');
+  if (website) params.set('website', website);
   return chrome.runtime.getURL('index.html') + '#' + params;
 }

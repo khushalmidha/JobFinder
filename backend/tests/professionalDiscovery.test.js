@@ -36,14 +36,19 @@ test('company capture stages only published recruiting evidence and imports owne
  assert.equal(denied.status,400);
  await Suppression.collection.insertOne({userId:owner._id,email:'Legacy@employer.example'});
  const sourceUrl='https://employer.example/careers';
- const result=await scanCompanyContacts({userId:owner._id,domain:'WWW.Employer.example',scan:options=>runDiscovery({
-  ...options,discover:async()=>({requestsUsed:2,pagesRead:1,emails:[
+ await assert.rejects(scanCompanyContacts({userId:owner._id,domain:'employer.example',
+  sourceUrl:'https://linkedin.com/company/employer/jobs/'}),/public employer/);
+ const result=await scanCompanyContacts({userId:owner._id,domain:'WWW.Employer.example',sourceUrl,scan:options=>runDiscovery({
+  ...options,discover:async(_domain,{preferredUrl})=>{
+   assert.equal(preferredUrl,sourceUrl);
+   return {requestsUsed:2,pagesRead:1,emails:[
    {email:'jobs@employer.example',sourceUrl,kind:'role_inbox'},
    {email:'recruiter@employer.example',sourceUrl,kind:'recruiter'},
    {email:'legacy@employer.example',sourceUrl,kind:'hiring_manager'},
    {email:'engineer@employer.example',sourceUrl,kind:'engineer'},
    {email:'guess@employer.example',sourceUrl,kind:'hiring_manager',inferenceFlag:true},
-  ]})
+   ]};
+  }
  })});
  assert.deepEqual(result.leads.map(row=>row.email).sort(),['jobs@employer.example','recruiter@employer.example']);
  assert.equal(await Contact.countDocuments(),0);

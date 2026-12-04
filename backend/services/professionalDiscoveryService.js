@@ -100,12 +100,22 @@ async function runDiscovery({userId,domains,dryRun=true,maxRequests=25,companyCo
   }
   return report;
 }
-async function scanCompanyContacts({userId, domain, scan=runDiscovery}) {
+async function scanCompanyContacts({userId, domain, sourceUrl, scan=runDiscovery}) {
   if (typeof domain !== 'string' || !/^[a-z0-9.-]{1,253}$/i.test(domain.trim()) || !allowedDiscoveryDomain(normalizeDomain(domain)))
     throw Error('Enter the employer’s official website domain');
   const employer = normalizeDomain(domain);
+  let companyContext = null;
+  if (sourceUrl !== undefined) {
+    let source;
+    try { source = new URL(sourceUrl); } catch { throw Error('Use a public employer careers or contact URL'); }
+    if (typeof sourceUrl !== 'string' || sourceUrl.length > 2048 || source.protocol !== 'https:' ||
+      source.username || source.password || source.port || source.search || source.hash ||
+      !isEmployerPage(source.hostname,employer) || !/career|jobs?|hiring|join|recruit|contact|team/i.test(source.pathname))
+      throw Error('Use a public employer careers or contact URL');
+    companyContext = { careersUrl:source.href };
+  }
   const report = await scan({userId, domains:[employer], dryRun:false, maxRequests:12,
-    allowPublicUnverified:true, publishedRecruitingOnly:true});
+    companyContext, allowPublicUnverified:true, publishedRecruitingOnly:true});
   const leads = await Lead.find({userId, domain:employer, email:{$in:report.leads.map(row=>row.email)},
     kind:{$in:recruitingKinds}, inferenceFlag:{$ne:true}, sourceType:'official_public_page'})
     .select('email company name title kind sourceUrl importedToContactAt').sort({kind:1,email:1}).limit(100).lean();

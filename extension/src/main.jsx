@@ -149,7 +149,7 @@ const Popup = ({ launchError, currentUrl }) => {
   const params = new URLSearchParams(location.hash.slice(1));
   if (params.get('mode') === companyCaptureMode) {
     return <CompanyContacts token={token} backendUrl={backendUrl} openSettings={openSettings}
-      initialDomain={params.get('domain') || ''} />;
+      initialDomain={params.get('website') || ''} />;
   }
 
   return (
