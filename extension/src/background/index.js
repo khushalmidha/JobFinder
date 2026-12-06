@@ -4,6 +4,7 @@
 
 import { draftSettingsKey, generateFieldDrafts } from '../utils/fieldDraftProviders.js';
 import { companyCaptureMode, companyCaptureUrl } from '../utils/companyCapture.js';
+import { handleSubmissionMemory } from './submissionStore.js';
 
 chrome.runtime.onInstalled.addListener(() => {
   console.log('JobFinder AI Auto-Apply extension installed.');
@@ -20,6 +21,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 // Message listener for coordinating content script, popup, and backend
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (handleSubmissionMemory(request, sender, sendResponse)) return true;
   if (request.action === 'JF_OPEN_TOOLS') {
     if (sender.id !== chrome.runtime.id || !sender.tab?.id || sender.frameId !== 0) return false;
     const binding = new URLSearchParams({ tab: String(sender.tab.id), origin: new URL(sender.url).origin });

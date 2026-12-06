@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { draftSettingsKey } from '../utils/fieldDraftProviders.js';
-import { submissionPreference, submissionPrefix } from '../utils/submissionMemory.js';
+import { submissionPreference } from '../utils/submissionMemory.js';
 
 export default function SmartApplyLearning() {
   const [settings, setSettings] = useState({ enabled: false, primary: 'gemini', gemini: '', groq: '' });
@@ -18,9 +18,10 @@ export default function SmartApplyLearning() {
     setMessage('Saved locally.');
   }
   async function forget() {
-    const data = await chrome.storage.local.get(null);
-    await chrome.storage.local.remove(Object.keys(data).filter(key => key.startsWith(submissionPrefix)));
-    setMessage('Submitted answers cleared on this device.');
+    try {
+      const result = await chrome.runtime.sendMessage({ action: 'JF_CLEAR_ANSWERS' });
+      setMessage(result?.success ? 'Remembered answers cleared on this device.' : result?.error || 'Could not clear answers.');
+    } catch { setMessage('Could not clear answers. Reopen the extension and try again.'); }
   }
   return <details className="space-y-2"><summary>AI drafts and submitted answers</summary>
     <form className="space-y-2" onSubmit={save}>

@@ -1,4 +1,4 @@
-export function createFormNotice(onFill, onReview, onStop, onTools) {
+export function createFormNotice(onFill, onReview, onStop, onTools, onRemember) {
   const host = document.createElement('div');
   host.dataset.jobfinderUi = '';
   const root = host.attachShadow({ mode: 'open' });
@@ -48,9 +48,10 @@ export function createFormNotice(onFill, onReview, onStop, onTools) {
   };
   const again = secondary('Fill again', onFill);
   const tools = secondary('Profile & tools', onTools);
+  const remember = secondary('Remember answers', onRemember);
   const controls = document.createElement('div');
   controls.className = 'controls';
-  controls.append(action, again, tools);
+  controls.append(action, again, tools, remember);
   const close = document.createElement('button');
   close.className = 'close';
   close.type = 'button';
@@ -78,6 +79,7 @@ export function createFormNotice(onFill, onReview, onStop, onTools) {
       }
       action.hidden = !nextAction && phase !== 'running';
       again.hidden = phase === 'running' || nextAction === 'fill';
+      remember.hidden = phase === 'running';
       action.textContent = phase === 'running' ? 'Stop' : nextAction === 'review' ? 'Go to first field' : 'Fill this form';
       action.onclick = event => {
         if (!event.isTrusted) return;

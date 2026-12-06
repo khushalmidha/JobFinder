@@ -375,7 +375,10 @@ export function submittedFieldValue(el) {
   const { inputType } = extractQuestionContext(el);
   if (inputType === 'radio' || inputType === 'radiogroup') return choiceLabel(groupChoices(el).find(radioChecked));
   if (inputType === 'checkbox') return currentValue(el) ? 'Yes' : 'No';
-  if (inputType === 'select') return el.multiple ? '' : el.selectedOptions[0]?.label || '';
+  if (inputType === 'select') {
+    const option = el.selectedOptions[0];
+    return !el.multiple && option?.value && !option.matches(':disabled') ? option.label : '';
+  }
   return currentValue(el);
 }
 function setValue(el, value, change = true) {
