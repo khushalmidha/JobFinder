@@ -13,6 +13,27 @@ beforeEach(async()=>{process.env.RESEARCH_STOP='false';await Promise.all(models.
 async function request(path,method='GET',body,userId=owner){const r=await fetch(base+path,{method,headers:{...(userId?{Authorization:'Bearer '+jwt.sign({_id:String(userId)},process.env.JWT_SECRET)}:{}),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()};}
 async function seed(){await Config.create({userId:owner,enabled:true,dailyRequestLimit:100});return Task.create({userId:owner,company:'Fixture',domain:'fixture.example',careersUrl:'https://fixture.example/careers',nextScanAt:new Date(0)});}
 
+test('saving external application links deduplicates URLs and keeps unknown eligibility out of Matches',async()=>{
+ const input={company:'Campus Fixture',title:'Graduate Developer',applyUrl:'https://docs.google.com/forms/d/e/fixture-form/viewform?usp=sharing&entry.123=private-prefill',
+  originalPostUrl:'https://www.linkedin.com/posts/fixture-opening?utm_source=share'};
+ assert.equal((await request('/jobs/links','POST',input,null)).status,401);
+ const writes=await Promise.all([request('/jobs/links','POST',input),request('/jobs/links','POST',input)]);
+ assert.deepEqual(writes.map(value=>value.status).sort(),[200,201]);
+ const [{applyUrl,manualSourceUrl,_id}]=(await request('/jobs?view=saved')).data.jobs;
+ assert.equal(applyUrl,'https://docs.google.com/forms/d/e/fixture-form/viewform');
+ assert.equal(manualSourceUrl,'https://www.linkedin.com/posts/fixture-opening');
+ assert.equal((await request('/jobs?view=saved')).data.total,1);
+ assert.equal((await request('/jobs?view=matching')).data.total,0);
+ assert.equal((await request('/jobs?view=saved','GET',undefined,other)).data.total,0);
+ assert.equal((await request('/jobs/'+_id+'/applied','PUT',{applied:true},other)).status,404);
+ assert.equal((await request('/jobs/'+_id+'/applied','PUT',{applied:true})).status,200);
+ assert.equal((await request('/jobs?view=saved')).data.total,0);
+ assert.equal((await request('/jobs?view=applied')).data.total,1);
+ for(const url of ['https://www.linkedin.com/jobs/view/3','https://docs.google.com/forms/d/fixture/edit','https://127.0.0.1/form']){
+  assert.equal((await request('/jobs/links','POST',{...input,applyUrl:url})).status,400);
+ }
+});
+
 test('eligibility requires explicit under-one-year FTE or six-month plus conversion; senior and one-year minimums excluded',()=>{
  for(const description of ['0-1 years experience','0\u20131 years experience','0\u20141 years experience','New graduate role, no prior work experience','less than 1 year of experience'])assert.equal(service.classifyRole('Software Engineer',description).eligibility,'eligible');
  for(const description of ['1+ years','Minimum 1 year','2 years experience','1-3 years experience'])assert.equal(service.classifyRole('Software Engineer',description).eligibility,'excluded');
