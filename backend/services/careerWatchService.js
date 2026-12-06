@@ -501,7 +501,12 @@ async function scanDueContacts(config, {
  const triggered = !overdue && targetScopes.length ? await claim({portalStatus:'mapped',$and:[
   {$or:targetScopes},{$or:[{contactRetryAt:null},{contactRetryAt:{$lte:now}}]}
  ]}) : null;
- const task = overdue || triggered || await claim({$or:[
+ // Give unscanned India employers a first pass without starving overdue or job-triggered work.
+ const firstPass = !taskId && !overdue && !triggered ? await claim({
+  region:'India',lastContactAttemptAt:null,lastContactScanAt:null,
+  $or:[{nextContactScanAt:null},{nextContactScanAt:{$lte:now}}]
+ }) : null;
+ const task = overdue || triggered || firstPass || await claim({$or:[
   {nextContactScanAt:{$lte:now}},
   {nextContactScanAt:null,lastContactScanAt:{$lte:new Date(+now-CONTACT_REFRESH_INTERVAL_MS)}},
   {nextContactScanAt:null,lastContactScanAt:null}
@@ -515,13 +520,16 @@ async function scanDueContacts(config, {
  const postingUrl = target && publicUrl(target.url);
  const preferredUrl = postingUrl && employerPage(new URL(postingUrl).hostname,task.employerDomain)
   ? postingUrl : task.careersUrl;
- let error='',summary;
+ let error='',summary,coverage;
  try {
   const result=await discover({userId:config.userId,domains:[task.employerDomain],
    companyContext:{company:task.company,region:task.region,careersUrl:preferredUrl},
    saveToContacts:config.autoImportContacts===true,allowPublicUnverified:true,preferFreshSource:!!target,dryRun:false,maxRequests:Math.min(8,budget.remaining)});
   summary={newLeads:result.newLeads||0,added:result.sheet?.added||0};
   const scan=result.companies?.[0];
+  coverage={status:scan?.status||'incomplete',requests:result.requestsUsed||0,
+   published:(result.leads||[]).filter(row=>!row.inferenceFlag).length,
+   inferred:(result.leads||[]).filter(row=>row.inferenceFlag).length,people:result.peopleFound||0,added:summary.added};
   if(!['complete','company_blocked'].includes(scan?.status)) error=scan?.status || 'Discovery did not finish';
  } catch (failure) { error=String(failure.message).slice(0,500); }
  const finished=clock();
@@ -536,6 +544,7 @@ async function scanDueContacts(config, {
  const saved = await Task.updateOne(owned,{$set:{
   nextContactScanAt:new Date(+finished+(error?INTERVAL_MS:CONTACT_REFRESH_INTERVAL_MS)),
   contactRetryAt:error?new Date(+finished+INTERVAL_MS):null,contactLastError:error,
+  lastContactCoverage:coverage||{status:'incomplete',requests:0,published:0,inferred:0,people:0,added:0},
   ...(error?{}:{lastContactScanAt:finished}),
   ...(!error&&target?{lastContactTrigger:{title:target.title,jobId:target._id,refreshedAt:finished}}:{})
  },$unset:{contactLeaseToken:1,contactLeaseUntil:1}});
