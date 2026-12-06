@@ -56,9 +56,19 @@ const activeIndiaJobs = now => ({
   {$or:[{validThrough:null},{validThrough:{$gt:now}}]}
  ]
 });
+router.post('/jobs/links',wrap(async(req,res)=>{
+ const result=await require('../services/savedApplicationLinks').saveApplicationLink(req.user._id,req.body||{});
+ res.status(result.alreadySaved?200:201).json(result);
+}));
 router.get('/jobs',wrap(async(req,res)=>{
  const userId=req.user._id,filter={userId,...activeIndiaJobs(new Date())};if(req.query.eligibility){if(!['eligible','needs_review','excluded'].includes(req.query.eligibility))throw Error('Unknown eligibility filter');filter.eligibility=req.query.eligibility;}
  if(req.query.view==='matching') Object.assign(filter,{profileMatch:true,appliedAt:null});
+ if(req.query.view==='saved'){
+  delete filter.closedAt;
+  delete filter.$and;
+  filter.manualSavedAt={$type:'date'};
+  filter.appliedAt=null;
+ }
  if(req.query.view==='applied'){
   delete filter.closedAt;delete filter.$and;
   filter.appliedAt={$type:'date'};
@@ -72,13 +82,17 @@ router.get('/jobs',wrap(async(req,res)=>{
   else throw Error('Unknown job filter');
  }
  const page=Math.max(1,Math.min(10000,parseInt(req.query.page)||1)),limit=50;
- const [jobs,total]=await Promise.all([Job.find(filter).select('-contactResearch').sort({locationPriority:-1,firstSeenAt:-1}).skip((page-1)*limit).limit(limit).lean(),Job.countDocuments(filter)]);
+ const sort=req.query.view==='saved'?{manualSavedAt:-1,_id:-1}:{locationPriority:-1,firstSeenAt:-1};
+ const [jobs,total]=await Promise.all([Job.find(filter).select('-contactResearch').sort(sort).skip((page-1)*limit).limit(limit).lean(),Job.countDocuments(filter)]);
  res.json({jobs:jobs.map(j=>({...j,eligibilityStatus:j.eligibility,reason:j.eligibilityReason,discoveredAt:j.firstSeenAt,postingStatus:j.validThrough ? (j.validThrough <= new Date() ? 'expired' : 'published_deadline_active') : 'last_observed'})),total,page,limit});
 }));
 router.put('/jobs/:id/applied',wrap(async(req,res)=>{
  if(!mongoose.isValidObjectId(req.params.id)||typeof req.body.applied!=='boolean')throw Error('Valid job and applied state required');
  const owner={_id:req.params.id,userId:req.user._id};
- const filter=req.body.applied?{...owner,...activeIndiaJobs(new Date()),profileMatch:true}:owner;
+ const filter=req.body.applied?{...owner,closedAt:null,$or:[
+  {...activeIndiaJobs(new Date()),profileMatch:true},
+  {manualSavedAt:{$type:'date'}}
+ ]}:owner;
  const update=req.body.applied?[
   {$set:{appliedAt:{$ifNull:['$appliedAt','$$NOW']}}}
  ]:{$unset:{appliedAt:1}};

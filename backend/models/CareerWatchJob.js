@@ -1,6 +1,8 @@
 const mongoose=require('mongoose');
 const schema=new mongoose.Schema({userId:{type:mongoose.Schema.Types.ObjectId,required:true},company:String,domain:String,url:{type:String,required:true},title:String,location:String,locationRegion:{type:String,default:'unknown'},locationPriority:{type:Number,default:0},companyRegion:String,description:String,sourceType:String,eligibility:{type:String,enum:['eligible','needs_review','excluded']},eligibilityReason:String,track:String,experienceEvidence:String,roleFamily:String,profileMatch:Boolean,appliedAt:Date,employmentType:String,graduationFit:String,remoteEligibility:String,sponsorship:String,evidence:mongoose.Schema.Types.Mixed,salaryEvidence:mongoose.Schema.Types.Mixed,applyUrl:String,requisitionKey:String,validThrough:Date,closedAt:Date,boardMissingSince:Date,salaryStatus:{type:String,default:'unverified'},firstSeenAt:{type:Date,default:Date.now},lastSeenAt:Date},{timestamps:true});
 schema.add({
+  manualSavedAt: Date,
+  manualSourceUrl: String,
   team: String,
   contactResearch: {
     fingerprint: String,

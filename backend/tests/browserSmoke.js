@@ -561,6 +561,19 @@ async function main() {
       {userId:owner,company:'Fixture Careers Abroad',email:'other-company@fixture.example',contactKind:'recruiter'}
     ]);
     await page.goto(base+'/jobs');
+    await page.getByRole('button',{name:'Add job link',exact:true}).click();
+    await page.getByLabel('Application URL',{exact:true}).fill('https://forms.gle/SyntheticFixture');
+    await page.getByLabel('Original post (optional)',{exact:true}).fill('https://www.linkedin.com/posts/synthetic-fixture');
+    await page.getByLabel('Company',{exact:true}).fill('Manual Fixture Employer');
+    await page.getByLabel('Job title',{exact:true}).fill('Manual Fixture Internship');
+    await page.getByRole('button',{name:'Save job link',exact:true}).click();
+    const saved = page.getByRole('article').filter({has:page.getByRole('heading',{name:'Manual Fixture Internship',exact:true})});
+    await saved.getByText('Saved link · Eligibility unconfirmed',{exact:true}).waitFor();
+    assert.equal(await saved.getByRole('link',{name:'Open application'}).getAttribute('href'),'https://forms.gle/SyntheticFixture');
+    await saved.getByRole('button',{name:'Mark applied',exact:true}).click();
+    await page.getByRole('tab',{name:'Applied',exact:true}).click();
+    await saved.getByRole('button',{name:'Undo applied',exact:true}).waitFor();
+    await page.getByRole('tab',{name:'Matches',exact:true}).click();
     await page.getByLabel('Role',{exact:true}).selectOption('ai_ml');
     await page.getByText(/No open roles with explicit 2027 eligibility/).waitFor();
     await page.getByLabel('Role',{exact:true}).selectOption('software');
