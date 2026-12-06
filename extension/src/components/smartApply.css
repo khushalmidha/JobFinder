@@ -1,0 +1,87 @@
+.smart-apply {
+  --apply-bg: #17171b;
+  --apply-border: #303038;
+  --apply-muted: #aaaab6;
+  --apply-accent: #facc45;
+}
+
+.smart-card {
+  min-width: 0;
+  border: 1px solid var(--apply-border);
+  border-radius: 12px;
+  background: var(--apply-bg);
+}
+
+.smart-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.smart-section > summary::-webkit-details-marker { display: none; }
+.smart-section > summary:hover { background: #ffffff06; border-radius: inherit; }
+.smart-chevron { color: var(--apply-muted); transition: transform 140ms; }
+.smart-section[open] > summary .smart-chevron { transform: rotate(180deg); }
+.smart-section[open] > summary { border-bottom: 1px solid var(--apply-border); }
+
+.smart-section-body { padding: 12px; }
+.smart-muted { color: var(--apply-muted); font-size: 12px; line-height: 1.5; }
+
+.smart-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid #3d3d47;
+  border-radius: 8px;
+  background: #222228;
+  color: #f4f4f5;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.smart-button:hover:enabled { background: #303038; }
+.smart-button:disabled { opacity: 0.5; cursor: default; }
+.smart-button[data-primary] { color: #1b160c; background: var(--apply-accent); border-color: var(--apply-accent); }
+.smart-button[data-primary]:hover:enabled { background: #fddd73; }
+
+.smart-input {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border: 1px solid #3d3d47;
+  border-radius: 8px;
+  color: #fafafa;
+  background: #111115;
+}
+
+.smart-apply :is(button, summary, input, select, textarea):focus-visible,
+.smart-file:focus-within {
+  outline: 2px solid var(--apply-accent);
+  outline-offset: 2px;
+}
+
+.smart-apply input[type="checkbox"] { accent-color: var(--apply-accent); }
+.smart-apply input[type="file"]::file-selector-button {
+  margin-right: 8px;
+  color: #f4f4f5;
+  cursor: pointer;
+}
+
+.smart-file {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px dashed #51515e;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
