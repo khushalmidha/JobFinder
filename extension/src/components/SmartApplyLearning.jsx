@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
+import ApplySectionTitle from './ApplySectionTitle.jsx';
 import { draftSettingsKey } from '../utils/fieldDraftProviders.js';
 import { submissionPreference } from '../utils/submissionMemory.js';
 
@@ -23,18 +25,21 @@ export default function SmartApplyLearning() {
       setMessage(result?.success ? 'Remembered answers cleared on this device.' : result?.error || 'Could not clear answers.');
     } catch { setMessage('Could not clear answers. Reopen the extension and try again.'); }
   }
-  return <details className="space-y-2"><summary>AI drafts and submitted answers</summary>
-    <form className="space-y-2" onSubmit={save}>
-      <label className="block"><input type="checkbox" checked={learning} onChange={e => setLearning(e.target.checked)} /> Learn answers when I submit a form</label>
-      <button type="button" className="underline" onClick={forget}>Clear learned submitted answers</button>
-      <label className="block"><input type="checkbox" checked={settings.enabled} onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /> Use AI to draft unanswered professional questions</label>
-      <p className="text-xs">Use keys from free-tier projects. The chosen provider receives the question and selected resume facts. Drafts appear in the form for review.</p>
-      <label className="block">First provider <select className="bg-zinc-900" value={settings.primary} onChange={e => setSettings({ ...settings, primary: e.target.value })}>
+  return <details className="smart-card smart-section">
+    <ApplySectionTitle icon={SlidersHorizontal} title="AI drafts and submitted answers" />
+    <form className="smart-section-body space-y-3" onSubmit={save}>
+      <div className="space-y-2 border-b border-zinc-800 pb-3">
+        <label className="flex items-start gap-2"><input className="mt-1" type="checkbox" checked={learning} onChange={e => setLearning(e.target.checked)} /> Learn answers when I submit a form</label>
+        <button type="button" className="text-xs text-zinc-300 underline underline-offset-2" onClick={forget}>Clear learned submitted answers</button>
+      </div>
+      <label className="flex items-start gap-2"><input className="mt-1" type="checkbox" checked={settings.enabled} onChange={e => setSettings({ ...settings, enabled: e.target.checked })} /> Use AI to draft unanswered professional questions</label>
+      <p className="smart-muted">Your chosen provider receives the question and selected resume facts.</p>
+      <label className="block space-y-1">First provider <select className="smart-input" value={settings.primary} onChange={e => setSettings({ ...settings, primary: e.target.value })}>
         <option value="gemini">Gemini Flash-Lite</option><option value="groq">Groq GPT-OSS 20B</option>
       </select></label>
-      <label className="block">Gemini API key <input className="bg-zinc-900" type="password" autoComplete="off" value={settings.gemini} onChange={e => setSettings({ ...settings, gemini: e.target.value })} /></label>
-      <label className="block">Groq API key <input className="bg-zinc-900" type="password" autoComplete="off" value={settings.groq} onChange={e => setSettings({ ...settings, groq: e.target.value })} /></label>
-      <button type="submit" className="border rounded p-2">Save AI and learning settings</button>
+      <label className="block space-y-1">Gemini API key <input className="smart-input" type="password" autoComplete="off" value={settings.gemini} onChange={e => setSettings({ ...settings, gemini: e.target.value })} /></label>
+      <label className="block space-y-1">Groq API key <input className="smart-input" type="password" autoComplete="off" value={settings.groq} onChange={e => setSettings({ ...settings, groq: e.target.value })} /></label>
+      <button type="submit" className="smart-button">Save AI and learning settings</button>
       {message && <p role="status">{message}</p>}
     </form>
   </details>;

@@ -153,9 +153,9 @@ const Popup = ({ launchError, currentUrl }) => {
   }
 
   return (
-    <div className="w-[430px] min-h-[580px] max-h-[640px] flex flex-col font-sans bg-zinc-950 text-zinc-100 shadow-2xl select-none">
+    <div className={`flex flex-col bg-zinc-950 font-sans text-zinc-100 ${params.has('tab') ? 'h-dvh w-full' : 'w-[430px] min-h-[490px] max-h-[640px]'}`}>
       {/* Top Header */}
-      <div className="bg-zinc-900 border-b border-zinc-800 px-3.5 py-2.5 flex items-center justify-between">
+      <div className="flex shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-900 px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-yellow-500 to-amber-300 flex items-center justify-center font-black text-zinc-950 text-xs shadow-sm">
             <Zap className="w-4 h-4 fill-zinc-950 text-zinc-950" />
@@ -192,7 +192,7 @@ const Popup = ({ launchError, currentUrl }) => {
 
       {launchError && <p role="alert" className="px-3 py-2 text-amber-200">{launchError}</p>}
       {/* Modern Tab Bar */}
-      <div className="flex bg-zinc-950 border-b border-zinc-800/80 px-2 pt-2 gap-1">
+      <div className="flex shrink-0 gap-1 border-b border-zinc-800/80 bg-zinc-950 px-2 pt-2">
         <button
           onClick={() => setActiveTab('auto-apply')}
           className={`flex-1 pb-2 pt-1 px-3 text-xs font-bold rounded-t-lg transition flex items-center justify-center gap-1.5 ${
@@ -216,7 +216,7 @@ const Popup = ({ launchError, currentUrl }) => {
       </div>
 
       {/* Main Body Content */}
-      <div className="flex-1 p-3.5 overflow-y-auto bg-zinc-950 space-y-3">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3.5">
         {activeTab === 'auto-apply' ? (
           <AutoApplyPanel token={token} backendUrl={backendUrl} />
         ) : (

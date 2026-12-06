@@ -1,5 +1,8 @@
 import SmartApplyLearning from './SmartApplyLearning.jsx';
 import React, { useEffect, useRef, useState } from 'react';
+import { BookOpen, Eye, FileText, ScanLine, SquarePen, Upload, UserRound } from 'lucide-react';
+import ApplySectionTitle from './ApplySectionTitle.jsx';
+import './smartApply.css';
 import { normalizeProfile, rememberAnswer } from '../utils/candidateProfile.js';
 import { formDraftPayload } from '../utils/formDraftPayload.js';
 import { resumeAnswerDraft } from '../utils/resumeAnswerDraft.js';
@@ -292,16 +295,63 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
       setAnswerDraft({ ...data, question, scope });
     } catch (err) { setError(err.message); } finally { setBusy(false); }
   }
-  return <section className="space-y-3 p-3 text-sm">
-    <h2 className="font-bold text-lg">Application assistant</h2>
-    <p>Fill this step with facts from your reviewed profile. Review your answers and submit on the application page.</p>
-    <details><summary className="cursor-pointer">Edit candidate profile</summary>
-      <label className="block">Import resume profile JSON <input type="file" accept="application/json,.json" onChange={importProfile} /></label>
-      <p>Use only facts confirmed from your selected resume. Saved in this browser. Empty facts stay unanswered.</p>
-      <textarea aria-label="Candidate profile JSON" rows={12} className="w-full p-2 bg-zinc-900 font-mono" value={profileText} onChange={e => { setProfileText(e.target.value); setConfirmed(false); setReport(null); chrome.storage.local.set({ candidateProfileReviewed: false }); }} />
+  return <section className="smart-apply space-y-2.5 text-sm">
+    <header className="smart-card space-y-3 p-3">
+      <div>
+        <h2 className="text-lg font-semibold leading-tight">Application assistant</h2>
+        <p className="smart-muted mt-1">Fill with your reviewed profile, then check the form before submitting.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" className="smart-button" data-primary disabled={working} onClick={() => command('JF_START_FILL')}>
+          <ScanLine size={15} aria-hidden="true" />{runningTab !== null ? 'Filling this tab…' : 'Fill this step'}
+        </button>
+        <button type="button" className="smart-button" disabled={working} onClick={() => command('JF_PREVIEW')}>
+          <Eye size={15} aria-hidden="true" /> Preview only
+        </button>
+      </div>
+      {runningTab !== null && <div className="flex items-center gap-2" role="status">
+        {progress?.total > 0 ? <div className="min-w-0 flex-1">
+          <progress className="w-full accent-amber-300" aria-label="Fields checked" value={progress.checked} max={progress.total} />
+          <p className="smart-muted">{progress.checked} of {progress.total} fields checked</p>
+        </div> : <p className="smart-muted flex-1">Scanning this form…</p>}
+        <button type="button" className="smart-button" onClick={() => command('JF_STOP')}>Stop</button>
+      </div>}
+    </header>
+    {error && <p className="smart-card border-amber-300/30 px-3 py-2 text-xs leading-relaxed text-amber-200" role="status">{error}</p>}
+    <details className="smart-card smart-section">
+      <ApplySectionTitle icon={FileText} title="Attach resume PDF" description={remembered.defaultName || 'Choose a reviewed PDF'} />
+      <div className="smart-section-body space-y-2.5">
+        <input id="reviewed-pdf" aria-label="Choose reviewed PDF" className="sr-only peer" type="file" accept="application/pdf,.pdf" disabled={working} onChange={chooseResume} />
+        <label htmlFor="reviewed-pdf" className="smart-file peer-disabled:cursor-default peer-disabled:opacity-50 peer-focus-visible:outline-2 peer-focus-visible:outline-amber-300">
+          <Upload size={17} className="shrink-0 text-amber-300" aria-hidden="true" />
+          <span className="min-w-0">
+            <span className="block font-medium">Choose reviewed PDF</span>
+            {resume?.file.name && <span className="smart-muted block truncate">{resume.file.name}</span>}
+          </span>
+        </label>
+        {remembered.defaultName && <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-zinc-950/50 px-2.5 py-2 text-xs">
+          <span className="min-w-0 wrap-anywhere text-zinc-300">Default PDF <span className="ml-1 text-zinc-100">{remembered.defaultName}</span></span>
+          <button type="button" className="text-zinc-300 underline underline-offset-2" onClick={removeDefaultResume}>Remove default</button>
+        </div>}
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="smart-button flex-1 whitespace-nowrap text-xs" disabled={!resume || working} onClick={saveDefaultResume}>Use this PDF for future fills</button>
+          <button type="button" className="smart-button flex-1 whitespace-nowrap text-xs" disabled={!resume?.scope || working} onClick={attachResume}>Attach PDF to this form</button>
+        </div>
+        <p className="smart-muted">Some portals upload as soon as you attach the file.</p>
+        {resumeStatus && <p className="smart-muted" role="status">{resumeStatus}</p>}
+      </div>
+    </details>
+    <details className="smart-card smart-section">
+      <ApplySectionTitle icon={UserRound} title="Edit candidate profile" />
+      <div className="smart-section-body space-y-2.5">
+      <label className="block space-y-1">Import resume profile JSON <input className="smart-input text-xs" type="file" accept="application/json,.json" onChange={importProfile} /></label>
+      <p className="smart-muted">Use facts from your reviewed resume. Your profile is saved in this browser.</p>
+      <textarea aria-label="Candidate profile JSON" rows={10} className="smart-input font-mono text-xs" value={profileText} onChange={e => { setProfileText(e.target.value); setConfirmed(false); setReport(null); chrome.storage.local.set({ candidateProfileReviewed: false }); }} />
       <label className="block"><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} /> I reviewed these facts against my selected resume.</label>
-      <button type="button" className="p-2 border rounded" onClick={saveProfile}>Save reviewed profile</button>
-      <button type="button" className="p-2 border rounded" disabled={!confirmed || working} onClick={saveDetailsFromForm}>Save address and start month from this form</button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="smart-button" onClick={saveProfile}>Save reviewed profile</button>
+        <button type="button" className="smart-button text-left text-xs" disabled={!confirmed || working} onClick={saveDetailsFromForm}>Save address and start month from this form</button>
+      </div>
       <label className="block"><input type="checkbox" disabled={!confirmed || working}
         checked={reviewedProfile?.preferences?.default_experience_years === 0}
         onChange={event => saveExperienceDefault(event.target.checked)} /> Use 0 years for experience questions</label>
@@ -320,28 +370,16 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
           {url} <button type="button" className="underline" aria-label={`Forget ${kind} link`} onClick={() => forgetProfileLink(kind, remembered.owner)}>Forget</button>
         </li>)}
       </ul>}
+      </div>
     </details>
-    <div className="flex gap-2">
-      <button type="button" className="p-2 bg-yellow-500 text-black rounded" disabled={working} onClick={() => command('JF_START_FILL')}>{runningTab !== null ? 'Filling this tab…' : 'Fill this step'}</button>
-      <button type="button" className="p-2 border rounded" disabled={working} onClick={() => command('JF_PREVIEW')}>Preview only</button>
-      {runningTab !== null && <button type="button" className="p-2 border rounded" onClick={() => command('JF_STOP')}>Stop</button>}
-    </div>
-    {runningTab !== null && <div role="status">
-      {progress?.total > 0 ? <><progress className="w-full" aria-label="Fields checked" value={progress.checked} max={progress.total} />
-        <p>{progress.checked} of {progress.total} fields checked</p></> : <p>Scanning this form…</p>}
-      <p>Track this run in the bottom-right of the form tab.</p>
-    </div>}
-    {error && <p role="status">{error}</p>}
-    <details><summary className="cursor-pointer">Attach resume PDF</summary>
-      <label className="block">Choose reviewed PDF <input type="file" accept="application/pdf,.pdf" disabled={working} onChange={chooseResume} /></label>
-      <p>Some portals upload the file as soon as it is attached.</p>
-      {remembered.defaultName && <p>Default PDF: {remembered.defaultName} <button type="button" className="underline" onClick={removeDefaultResume}>Remove default</button></p>}
-      <button type="button" className="p-2 border rounded" disabled={!resume || working} onClick={saveDefaultResume}>Use this PDF for future fills</button>
-      <button type="button" className="p-2 border rounded" disabled={!resume?.scope || working} onClick={attachResume}>Attach PDF to this form</button>
-      {resumeStatus && <p role="status">{resumeStatus}</p>}
-    </details>
-    {report && <div aria-live="polite"><p>{report.state === 'PLAN' ? 'Preview' : report.state === 'STOPPED' ? 'Stopped' : report.needsReviewCount || report.rescanRequired ? 'Fill done · Review needed' : 'Fill done'} · {report.filledCount || 0} verified fills · {report.fields?.filter(field => field.action === 'preserve' && field.outcome !== 'filled').length || 0} already entered · {report.needsReviewCount || 0} need review</p>{report.resumeStatus && <p>{report.resumeStatus}</p>}{report.aiStatus && <p>{report.aiStatus}</p>}{report.rescanRequired && <p>More fields appeared. Run fill again to check them.</p>}
-      <ul>{report.fields?.map(field => <li key={field.context.scope || field.id} className="py-2 border-b border-zinc-700">
+    {report && <div className="smart-card min-w-0 overflow-hidden" aria-live="polite">
+      <div className="space-y-1 bg-zinc-800/50 px-3 py-2.5">
+        <p className="text-xs font-semibold leading-relaxed">{report.state === 'PLAN' ? 'Preview' : report.state === 'STOPPED' ? 'Stopped' : report.needsReviewCount || report.rescanRequired ? 'Fill done · Review needed' : 'Fill done'} · {report.filledCount || 0} verified fills · {report.fields?.filter(field => field.action === 'preserve' && field.outcome !== 'filled').length || 0} already entered · {report.needsReviewCount || 0} need review</p>
+        {report.resumeStatus && <p className="smart-muted">{report.resumeStatus}</p>}
+        {report.aiStatus && <p className="smart-muted">{report.aiStatus}</p>}
+        {report.rescanRequired && <p className="smart-muted">More fields appeared. Run fill again to check them.</p>}
+      </div>
+      <ul className="divide-y divide-zinc-800">{report.fields?.map(field => <li key={field.context.scope || field.id} className="space-y-1 wrap-anywhere px-3 py-2.5 text-xs leading-relaxed">
         <strong>{field.context.labelText || 'Unlabelled field'}</strong> · {field.action === 'preserve' && !field.outcome ? 'Already entered' : (field.outcome || field.action).replaceAll('_', ' ')}
         {field.action === 'fill' && <span> → {field.decision.value} ({field.decision.source})</span>}
         {field.action !== 'preserve' && <p>{field.reason || field.decision.reason}</p>}
@@ -352,22 +390,28 @@ export const AutoApplyPanel = ({ token, backendUrl }) => {
       </li>)}</ul>
     </div>}
     <SmartApplyLearning />
-    <details ref={draftPanel}><summary>Draft a written answer</summary>
-      <p>Add supportingEvidence entries (text and resume source) to your reviewed profile. Company reasons also need companyFacts entries with a public source URL.</p>
-      <p>Choose up to five facts. Chrome AI drafts on this device. The JobFinder draft uses the selected facts on your configured server.</p>
+    <details ref={draftPanel} className="smart-card smart-section">
+      <ApplySectionTitle icon={SquarePen} title="Draft a written answer" />
+      <div className="smart-section-body space-y-2.5">
+      <p className="smart-muted">Choose up to five reviewed facts to include in the draft. Company facts need a public source.</p>
       {evidence.map((fact, index) => { const key = JSON.stringify([fact.text, fact.source]); return <label key={index} className="block"><input type="checkbox" checked={factSelections.includes(key)} onChange={event => setFactSelections(current => event.target.checked ? [...current, key] : current.filter(value => value !== key))} /> {fact.text}</label>; })}
-      <label>Optional cited company fact<select aria-label="Company fact to share" value={companyFactSelection} onChange={event => setCompanyFactSelection(event.target.value)}><option value="">None</option>{companyFacts.map((fact, index) => <option key={index} value={JSON.stringify([fact.text, fact.source])}>{fact.text}</option>)}</select></label>
+      <label className="block space-y-1">Optional cited company fact<select className="smart-input" aria-label="Company fact to share" value={companyFactSelection} onChange={event => setCompanyFactSelection(event.target.value)}><option value="">None</option>{companyFacts.map((fact, index) => <option key={index} value={JSON.stringify([fact.text, fact.source])}>{fact.text}</option>)}</select></label>
       <input aria-label="Target company" className="w-full p-2 bg-zinc-900" placeholder="Target company" value={company} onChange={e => setCompany(e.target.value)} />
       <input aria-label="Target role" className="w-full p-2 bg-zinc-900" placeholder="Target role" value={role} onChange={e => setRole(e.target.value)} />
       <select aria-label="Detected written question" className="w-full p-2 bg-zinc-900" value={question} onChange={e => { setDraftTarget(null); setAnswerDraft(null); setQuestion(e.target.value); }}><option value="">Choose a detected question</option>{report?.fields?.filter(f => f.decision.type === 'WRITTEN_ANSWER').map(f => <option key={f.id} value={f.context.labelText}>{f.context.labelText}</option>)}</select>
       <textarea aria-label="Actual application question" className="w-full p-2 bg-zinc-900" value={question} onChange={e => { setDraftTarget(null); setAnswerDraft(null); setQuestion(e.target.value); }} />
-      <button type="button" className="p-2 border rounded" disabled={working || !question || !factSelections.length} onClick={() => draftAnswer(true)}>Draft with Chrome AI</button>
-      {token && <button type="button" className="p-2 border rounded" disabled={working || !question || !factSelections.length} onClick={() => draftAnswer(false)}>Draft with JobFinder</button>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="smart-button" disabled={working || !question || !factSelections.length} onClick={() => draftAnswer(true)}>Draft with Chrome AI</button>
+        {token && <button type="button" className="smart-button" disabled={working || !question || !factSelections.length} onClick={() => draftAnswer(false)}>Draft with JobFinder</button>}
+      </div>
       {answerDraft && <div><textarea aria-label="Review written answer" rows={6} className="w-full p-2 bg-zinc-900" value={answerDraft.answer} onChange={e => setAnswerDraft({ ...answerDraft, answer: e.target.value })} /><p>{answerDraft.uncertainty?.join(' ')}</p><button type="button" disabled={!answerDraft.answer} onClick={() => navigator.clipboard.writeText(answerDraft.answer)}>Copy reviewed answer</button>{draftTarget && question === answerDraft.question && draftTarget.context.scope === answerDraft.scope &&
         <button type="button" disabled={working || !answerDraft.answer?.trim()} onClick={() => saveAnswer(draftTarget, answerDraft.answer, 'draft_approved')}>Approve & fill this question</button>}</div>}
+      </div>
     </details>
-    <details><summary>Saved answers (editable in profile JSON)</summary><pre className="whitespace-pre-wrap">{(() => { try { return JSON.stringify(JSON.parse(profileText).answers_bank || [], null, 2); } catch { return 'Fix profile JSON first.'; } })()}</pre></details>
-    <p>Review the page before using its navigation or submit controls. Cross-origin frames and unsupported controls may require manual completion.</p>
+    <details className="smart-card smart-section">
+      <ApplySectionTitle icon={BookOpen} title="Saved answers" description="Editable in your candidate profile" />
+      <pre className="smart-section-body max-h-52 overflow-auto font-mono text-xs wrap-anywhere whitespace-pre-wrap">{(() => { try { return JSON.stringify(JSON.parse(profileText).answers_bank || [], null, 2); } catch { return 'Fix profile JSON first.'; } })()}</pre>
+    </details>
   </section>;
 };
 
@@ -379,7 +423,7 @@ function AnswerEditor({ field, onSave, draft, disabled, onReadChoices }) {
   if (['combobox', 'listbox'].includes(inputType) && !options.length)
     return <button type="button" className="underline" disabled={disabled} onClick={onReadChoices}>Read choices from form</button>;
   const date = ['date', 'date-picker'].includes(inputType);
-  return <div>
+  return <div className="space-y-2">
     {draft && <p>Resume draft · {draft.sources.join(', ')}</p>}
     {field.context.inputType === 'textarea'
       ? <textarea aria-label={label} rows={4} className="w-full p-2 bg-zinc-900" value={value} onChange={change} />
@@ -389,6 +433,6 @@ function AnswerEditor({ field, onSave, draft, disabled, onReadChoices }) {
             {options.map((option, index) => <option key={index} value={option}>{option}</option>)}
           </select>
         : <input type={date ? "date" : inputType === "number" ? "number" : "text"} aria-label={label} className="w-full p-2 bg-zinc-900" value={value} onChange={change} />}
-    <button type="button" disabled={disabled || !value.trim()} onClick={() => onSave(field, value, draft ? 'draft_approved' : 'applicant')}>Approve, remember & fill</button>
+    <button type="button" className="smart-button" disabled={disabled || !value.trim()} onClick={() => onSave(field, value, draft ? 'draft_approved' : 'applicant')}>Approve, remember & fill</button>
   </div>;
 }
