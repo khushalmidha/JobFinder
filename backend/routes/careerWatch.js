@@ -26,6 +26,13 @@ router.post('/run',wrap(async(req,res)=>{
  res.json(await service.runCareerWatchOnce({userId:req.user._id,dryRun:req.body.dryRun!==false,maxCompanies:req.body.maxCompanies??1,maxRequests:req.body.maxRequests??12,maxRuntimeSeconds:30}));
 }));
 router.get('/coverage',wrap(async(req,res)=>res.json(await require('../services/companyCoverageService').getCoverage(req.user._id))));
+router.get('/coverage/research',wrap(async(req,res)=>{
+ const id=req.query.companyId;
+ if(typeof id!=='string'||!id||id.length>320)throw Error('Choose a company from the directory');
+ const {companies}=await require('../services/companyCoverageService').getCoverage(req.user._id,new Date(),id);
+ if(!companies.length)return res.status(404).json({error:'Company unavailable'});
+ res.json({research:companies[0].research});
+}));
 router.post('/coverage/:id/contact-scan',wrap(async(req,res)=>{
  if(!mongoose.isValidObjectId(req.params.id))throw Error('Invalid portal ID');
  const { _id:userId }=req.user;

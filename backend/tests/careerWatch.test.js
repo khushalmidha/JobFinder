@@ -312,6 +312,26 @@ test('background contact discovery runs independently of job portal mapping unde
  assert.deepEqual(await service.scanDueContacts(config,{discover,budgetFor:async()=>({remaining:1})}),{status:'budget_exhausted'});
 });
 
+test('contact scheduler gives unscanned India employers a first pass without starving overdue scans',async()=>{
+ const now=new Date('2026-12-07T12:00:00Z');
+ const create=(company,employerDomain,extra)=>Task.create({userId:owner,company,domain:employerDomain,employerDomain,
+  careersUrl:`https://${employerDomain}/careers`,region:'India',...extra});
+ await create('Due Today','today.example',{lastContactScanAt:new Date(+now-7*86400000),nextContactScanAt:new Date(+now-3600000)});
+ const first=await create('First Pass','first.example',{nextContactScanAt:now});
+ await create('Overdue','overdue.example',{nextContactScanAt:new Date(+now-2*86400000)});
+ const calls=[];
+ const options={clock:()=>now,budgetFor:async()=>({remaining:8}),discover:async({domains})=>{
+  calls.push(domains[0]);
+  return {companies:[{status:'complete'}],requestsUsed:3,peopleFound:2,
+   leads:[{email:'jobs@first.example'},{email:'guess@first.example',inferenceFlag:true}]};
+ }};
+ await service.scanDueContacts({userId:owner},options);
+ await service.scanDueContacts({userId:owner},options);
+ assert.deepEqual(calls,['overdue.example','first.example']);
+ assert.deepEqual((await Task.findById(first._id)).lastContactCoverage.toObject(),
+  {status:'complete',requests:3,published:1,inferred:1,people:2,added:0});
+});
+
 test('2027 profile selection rejects unknown batches, senior roles and untargeted fields',()=>{
  const {postingEvidence}=require('../services/jobPostingEvidence');
  const match = (title,description)=>service.matchesJuly2027Profile({

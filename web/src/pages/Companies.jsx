@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Building2, Search } from 'lucide-react';
 import api from '../services/api';
-import { contactTypes } from '../services/contactTypes';
+import CompanyContactResearch from '../components/CompanyContactResearch';
+import { researchStates } from '../services/companyResearch';
 
 const timestamp = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const when = value => value ? timestamp.format(new Date(value)) : 'Never';
@@ -40,8 +41,9 @@ function Pay({ salary }) {
 export default function Companies() {
   const [data,setData] = useState(null);
   const [search,setSearch] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
-  const [sort,setSort] = useState('fixedBase');
+  const [sort,setSort] = useState('research');
   const [coverage,setCoverage] = useState('');
+  const [researchState,setResearchState] = useState('');
   const [page,setPage] = useState(0);
   const [error,setError] = useState('');
   const [scan,setScan] = useState({});
@@ -74,15 +76,25 @@ export default function Companies() {
     const term = search.trim().toLowerCase();
     return (data?.companies || []).filter(row => {
       const nameMatch = [row.name,...row.aliases].some(name => name.toLowerCase().includes(term));
-      return nameMatch && (!coverage || (coverage === 'mapped' ? row.portals.length : !row.portals.length));
+      return nameMatch && (!coverage || (coverage === 'mapped' ? row.portals.length : !row.portals.length)) &&
+        (!researchState || row.research.state === researchState);
     }).sort((a,b) => {
+      if (sort === 'research') {
+        const priority = row => ['blocked','domain_conflict','needs_domain'].includes(row.research.state) ? -1 :
+          (row.research.matchingJobs > 0 ? 100 : 0) +
+          (['unscanned','stale_scan','needs_contacts','needs_verification'].includes(row.research.state) ? 10 : 0) +
+          (row.regions.includes('India') ? 1 : 0);
+        const gap = priority(b) - priority(a) || b.research.matchingJobs - a.research.matchingJobs;
+        if (gap) return gap;
+      }
       const aPay=a.salary[sort]?.low, bPay=b.salary[sort]?.low;
       if (sort !== 'name' && aPay !== bPay) return (bPay ?? -Infinity)-(aPay ?? -Infinity);
       return a.name.localeCompare(b.name);
     });
-  },[data,search,sort,coverage]);
+  },[data,search,sort,coverage,researchState]);
   const total = data?.companies.length || 0;
   const mapped = data?.companies.filter(company => company.portals.length).length || 0;
+  const withContacts = data?.companies.filter(company => company.research.addressCount > 0).length || 0;
   const monitor = data?.monitoring;
   const activePage = Math.min(page,Math.max(0,Math.ceil(rows.length/pageSize)-1));
 
@@ -120,8 +132,8 @@ export default function Companies() {
       <span>{targets.dryRun ? 'Queue preview' : 'Queue updated'} · {targets.queued} new · {targets.updated} updated · {targets.needsPortalMapping} portal mappings pending</span>
       {targets.dryRun && <button type="button" onClick={() => queueTargets(false)} disabled={updatingTargets} className={control}>Apply queue changes</button>}
     </div>}
-    {data && <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {[[total,'Companies'],[mapped,'Companies with a portal'],[total-mapped,'Without a mapped portal'],[monitor.requestBudget.remaining,'Public requests left']].map(([count,label]) =>
+    {data && <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      {[[total,'Companies'],[mapped,'Companies with a portal'],[total-mapped,'Without a mapped portal'],[withContacts,'With recorded addresses'],[monitor.requestBudget.remaining,'Public requests left']].map(([count,label]) =>
         <div key={label} className="rounded-lg border border-zinc-800 bg-zinc-900 p-3"><dt className="text-xs text-zinc-400">{label}</dt><dd className="text-xl font-semibold text-zinc-100">{count}</dd></div>)}
     </dl>}
     <div className="flex flex-wrap gap-3 rounded-xl border border-zinc-800 bg-zinc-900 p-3">
@@ -131,10 +143,15 @@ export default function Companies() {
           onChange={event=>{setSearch(event.target.value);setPage(0);}} className={`min-w-0 flex-1 ${control}`} />
       </label>
       <select aria-label="Sort companies" value={sort} onChange={event=>{setSort(event.target.value);setPage(0);}} className={control}>
+        <option value="research">Research priority</option>
         <option value="fixedBase">Fixed base, highest first</option>
         <option value="estimatedBase">Estimated base, highest first</option>
         <option value="ctc">Reported CTC, highest first</option>
         <option value="name">Company name A–Z</option>
+      </select>
+      <select aria-label="Contact research status" value={researchState} onChange={event=>{setResearchState(event.target.value);setPage(0);}} className={control}>
+        <option value="">All contact statuses</option>
+        {Object.entries(researchStates).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
       </select>
       <select aria-label="Portal coverage" value={coverage} onChange={event=>{setCoverage(event.target.value);setPage(0);}} className={control}>
         <option value="">All companies</option><option value="mapped">Mapped portal</option><option value="unmapped">Portal mapping pending</option>
@@ -172,6 +189,10 @@ export default function Companies() {
               {monitor.jobsEnabled && portal.nextScanAt && <p className="text-xs text-zinc-400">Next job scan due {when(portal.nextScanAt)}</p>}
               {portal.lastError && <details className="text-xs text-amber-300"><summary className="cursor-pointer">Scan details</summary><p className="break-words">{portal.lastError}</p></details>}
               <p className="mt-1">Contact attempt · {when(portal.lastContactAttemptAt || portal.lastContactScanAt)}</p>
+              {portal.lastContactCoverage?.status === 'complete' && <p className="text-xs text-zinc-400">
+                {portal.lastContactCoverage.published} published · {portal.lastContactCoverage.inferred} inferred · {portal.lastContactCoverage.people} named leads
+              </p>}
+              {monitor.contactsEnabled && portal.nextContactScanAt && <p className="text-xs text-zinc-400">Next contact scan due {when(portal.nextContactScanAt)}</p>}
               {portal.lastContactTrigger?.title && <p className="text-xs text-zinc-400">
                 Last job-triggered contact check {when(portal.lastContactTrigger.refreshedAt)} · {portal.lastContactTrigger.title}
               </p>}
@@ -187,8 +208,7 @@ export default function Companies() {
           </div>
           <div className="space-y-1 text-xs text-zinc-300">
             <Link to="/" state={{employer:company.name}} className="text-sm text-yellow-400 hover:underline">View contacts in Mails</Link>
-            {contactTypes.filter(([kind])=>kind!=='engineer').map(([kind,label]) => <p key={kind}>{label} · {company.contacts[kind]||0} saved{company.pending[kind] ? ` · ${company.pending[kind]} pending` : ''}</p>)}
-            {primary && <p className="text-zinc-500">Last company contact attempt · {when(company.lastContactAt)}</p>}
+            <CompanyContactResearch company={company} onImport={refresh} />
           </div>
         </article>;
       })}

@@ -3,6 +3,14 @@ const schema=new mongoose.Schema({userId:{type:mongoose.Schema.Types.ObjectId,re
 schema.index({userId:1,identityKey:1},{unique:true});schema.index({userId:1,nextScanAt:1,state:1});
 schema.add({
   lastContactAttemptAt: Date,
+  lastContactCoverage: {
+    status: String,
+    requests: Number,
+    published: Number,
+    inferred: Number,
+    people: Number,
+    added: Number
+  },
   contactRetryAt: Date,
   lastContactTrigger: {
     title: String,

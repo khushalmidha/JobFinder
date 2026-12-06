@@ -648,6 +648,11 @@ async function main() {
       careersUrl:'https://employer.example/careers',portalStatus:'mapped',state:'failed',lastScannedAt:date,lastError:'Synthetic source error'});
     await WatchTask.create({userId:new mongoose.Types.ObjectId(),company:company.name,domain:'other-owner.example',
       careersUrl:'https://other-owner.example/careers',portalStatus:'mapped',lastScannedAt:date});
+    const ResearchLead = require('../models/ProfessionalLead');
+    const researchFixture = {company:company.name,domain:'employer.example',kind:'recruiter',
+      sourceUrl:'https://employer.example/careers',observedAt:date};
+    await ResearchLead.create({...researchFixture,userId:owner,email:'recruiting@employer.example'});
+    await ResearchLead.create({...researchFixture,userId:new mongoose.Types.ObjectId(),email:'another-owner@employer.example'});
     await page.goto(base+'/companies?q=Synthetic');
     await page.getByRole('heading',{name:'Companies',exact:true}).waitFor();
     const companyRow = page.getByRole('article').filter({has:page.getByRole('heading',{name:company.name,exact:true})});
@@ -655,6 +660,12 @@ async function main() {
     assert.equal(await companyRow.getByRole('link',{name:'Careers portal'}).count(),1);
     assert.equal(await companyRow.getByRole('link',{name:'Careers portal'}).getAttribute('href'),'https://employer.example/careers');
     await companyRow.getByText(/16.18 LPA fixed base/).waitFor();
+    await companyRow.getByText('Review research evidence',{exact:true}).click();
+    await companyRow.getByText('recruiting@employer.example',{exact:true}).waitFor();
+    assert.equal(await companyRow.getByText('another-owner@employer.example',{exact:true}).count(),0);
+    const selected = companyRow.getByRole('checkbox',{name:'Select recruiting@employer.example'});
+    await selected.check();
+    assert.equal(await companyRow.getByRole('button',{name:'Save selected to Mails (1)'}).isEnabled(),true);
     await WatchTask.create({userId:owner,company:'Reviewed Portal Fixture',domain:'unmapped-reviewed.invalid',
       careersUrl:'https://unmapped-reviewed.invalid/',portalStatus:'needs_portal_mapping',
       portalReview:{note:'Employer portal unavailable',checkedAt:date,evidenceUrl:'https://example.org/review'}});
