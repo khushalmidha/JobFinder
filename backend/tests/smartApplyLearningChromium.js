@@ -5,8 +5,25 @@ const http = require('node:http');
 const { chromium } = require('playwright');
 
 test('unpacked extension fills optional controls, preserves an edit from manual submit, and skips sensitive answers', async () => {
-  const server = http.createServer((_req, res) => {
+  const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html' });
+    if (req.url === '/thanks') { res.end('<title>Application received</title>'); return; }
+    if (req.url === '/manual' || req.url === '/disabled') {
+      res.end(`<title>Engineering internship application</title>
+        <form method="post" action="/thanks">
+          <label>Describe your technical approach <input id="manual-approach"></label>
+          <label>Salary expectation <input id="private"></label>
+          <button type="submit">Submit application</button>
+        </form>`);
+      return;
+    }
+    if (req.url === '/custom') {
+      res.end(`<title>Engineering internship application</title>
+        <section role="form"><label>Describe your technical approach <textarea id="custom-answer"></textarea></label>
+          <button type="button">Send application</button>
+        </section>`);
+      return;
+    }
     res.end(`<!doctype html><title>Engineering internship application</title>
       <form><label>First name <input id="first"></label>
       <div class="field"><label>Show us the most interesting thing you've built, ideally with AI. Link it (GitHub, demo, post) and tell us why you built it. <span aria-hidden="true">*</span></label><textarea required id="featured" placeholder="Your answer..."></textarea></div>
@@ -126,6 +143,43 @@ test('unpacked extension fills optional controls, preserves an edit from manual 
     assert.match(await page.locator('#featured').inputValue(), /Fixture News/);
     assert.equal(await page.locator('#curiosity').inputValue(), curiosity);
     assert.equal(await page.locator('#approach').inputValue(), '');
+
+    const origin = new URL(page.url()).origin;
+    await page.goto(origin + '/manual');
+    await waitUntil(() => send('JF_STATUS'));
+    await page.locator('#manual-approach').fill('Test the simpler design first.');
+    await page.locator('#private').fill('Not for memory.');
+    await page.locator('#manual-approach').press('Enter');
+    await page.waitForURL(origin + '/thanks');
+    await page.goto(origin + '/manual');
+    await waitUntil(() => send('JF_STATUS'));
+    const preview = await send('JF_PREVIEW');
+    assert.equal(preview.fields.find(field => field.context.labelText.includes('technical approach')).decision.source, 'previous_manual_submit');
+    await fill();
+    assert.equal(await page.locator('#manual-approach').inputValue(), 'Test the simpler design first.');
+    assert.equal(await page.locator('#private').inputValue(), '');
+
+    await page.goto(origin + '/custom');
+    await waitUntil(() => send('JF_STATUS'));
+    await send('JF_SHOW_PANEL');
+    await page.locator('#custom-answer').fill('Measure latency from the customer workflow.');
+    await page.getByRole('button', { name: 'Remember answers' }).click();
+    await page.getByText('Remembered 1 answers on this device.', { exact: true }).waitFor();
+    await page.reload();
+    await fill();
+    assert.equal(await page.locator('#custom-answer').inputValue(), 'Measure latency from the customer workflow.');
+
+    const savedKeys = (await keys()).sort();
+    await worker.evaluate(() => chrome.storage.local.set({ smartApplyLearnSubmitted: false }));
+    await page.goto(origin + '/disabled');
+    await waitUntil(() => send('JF_STATUS'));
+    await page.locator('#manual-approach').fill('Do not learn this.');
+    await page.getByRole('button', { name: 'Submit application' }).click();
+    await page.waitForURL(origin + '/thanks');
+    await page.goto(origin + '/disabled');
+    await fill();
+    assert.equal(await page.locator('#manual-approach').inputValue(), '');
+    assert.deepEqual((await keys()).sort(), savedKeys);
   } finally {
     await context?.close();
     await new Promise(resolve => server.close(resolve));

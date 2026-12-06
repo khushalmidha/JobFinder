@@ -1,4 +1,4 @@
-import { FormFillSession, collectFields, extractQuestionContext, profileLinkField, submittedFieldValue } from '../utils/formFillerCore.js';
+import { FormFillSession, collectFields, extractQuestionContext, profileLinkField } from '../utils/formFillerCore.js';
 
 import { createFormNotice } from './formNotice.js';
 import { perceptionApplicationDraft } from '../utils/perceptionApplicationDraft.js';
@@ -7,7 +7,8 @@ import { attachReviewedResume, findResumeTarget } from './resumeAttachment.js';
 import { readApplicantFormDetails, readSmartApplyPreferences, rememberProfileLink } from '../utils/profileMemory.js';
 
 import { draftFacts, draftQuestion, draftSettingsKey } from '../utils/fieldDraftProviders.js';
-import { captureSubmittedAnswers, memoryIdentity, reusableAnswer, submissionKey, submissionPreference } from '../utils/submissionMemory.js';
+import { memoryIdentity } from '../utils/submissionMemory.js';
+import { trackSubmissionLearning } from './submissionLearning.js';
 
 const version = chrome.runtime.getManifest().version;
 if (window.__JOBFINDER_INJECTED__ !== version) {
@@ -26,32 +27,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
   let runUrl = '';
   let progress = null;
   let activeProfile = null;
-  let submitGesture = null;
   const editedLinks = new WeakSet();
-  document.addEventListener('click', event => {
-    if (!event.isTrusted || fillBusy || activeProfile?.url !== location.href) return;
-    const button = event.target.closest?.('button, input[type="submit"]');
-    const label = button?.getAttribute('aria-label') || button?.value || button?.textContent || '';
-    if (button?.form && /submit|apply|finish|send application/i.test(label) && !/next|continue|review|save|draft/i.test(label))
-      submitGesture = { button, time: Date.now() };
-  }, true);
-  document.addEventListener('submit', event => {
-    const active = activeProfile;
-    const gesture = submitGesture;
-    submitGesture = null;
-    if (!event.isTrusted || fillBusy || !active?.learning || active.url !== location.href || gesture?.button !== event.submitter ||
-        !gesture || Date.now() - gesture.time > 1200 || !(event.target instanceof HTMLFormElement)) return;
-    const entries = captureSubmittedAnswers(event.target, active.profile, submittedFieldValue);
-    if (!entries.length) return;
-    const reusable = entries.filter(([key]) => reusableAnswer(key));
-    void chrome.storage.local.get(active.reusableKey).then(data => {
-      const previous = Array.isArray(data[active.reusableKey]) ? data[active.reusableKey] : [];
-      return chrome.storage.local.set({
-        [active.memoryKey]: entries,
-        ...(reusable.length ? { [active.reusableKey]: [...new Map([...previous, ...reusable])].slice(-40) } : {})
-      });
-    }).catch(() => {});
-  }, true);
   const learnInput = event => {
     const input = event.target;
     if (activeProfile?.rememberLinks && activeProfile.url === location.href && event.isTrusted && input?.tagName === 'INPUT' &&
@@ -94,8 +70,17 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
         if ((await chrome.runtime.sendMessage({ action: 'JF_OPEN_TOOLS' }))?.success) return;
       } catch { /* Surface an actionable error in the form. */ }
       notice.feedback('Could not open profile tools. Reload the tab and try again.');
-    }
+    },
+    () => learning.remember()
   );
+  const learning = trackSubmissionLearning({ isFilling: () => fillBusy, feedback: message => notice.feedback(message) });
+  async function loadAnswers(data, url) {
+    const response = await chrome.runtime.sendMessage({
+      action: 'JF_LOAD_ANSWERS', url, profileVersion: data.candidateProfileVersion
+    }).catch(() => null);
+    session.submitted = new Map(response?.entries || []);
+    session.memoryIdentity = memoryIdentity;
+  }
   function startFill(detached, respond) {
     if (fillBusy) {
       respond(detached ? status() : { success: false, error: 'Fill already running.' });
@@ -105,6 +90,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
     latestRun = null;
     stopRequested = false;
     const url = location.href;
+    learning.arm();
     runUrl = url;
     notice.feedback('');
     showProgress(null);
@@ -113,16 +99,10 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
       const start = detached;
       if (!start && (!data.candidateProfileReviewed || session.profileVersion !== data.candidateProfileVersion)) throw new Error('Profile changed; save and preview again.');
       if (!data.candidateProfileReviewed || !data.candidateProfile) throw new Error('Review and save your candidate profile first.');
-      const memoryKey = data.owner && globalThis.crypto?.subtle ? await submissionKey(data.owner, url) : '';
-      const reusableKey = memoryKey ? await submissionKey(data.owner) : '';
-      const keys = [submissionPreference, draftSettingsKey, ...(memoryKey ? [memoryKey, reusableKey] : [])];
-      const preferences = await chrome.storage.local.get(keys);
-      activeProfile = data.owner ? { url, owner: data.owner, profile: data.profile, memoryKey, reusableKey,
-        learning: !!memoryKey && preferences[submissionPreference] !== false, rememberLinks: data.rememberLinks } : null;
-      session.submitted = new Map(activeProfile?.learning
-        ? [reusableKey, memoryKey].flatMap(key => Array.isArray(preferences[key]) ? preferences[key] : [])
-        : []);
-      session.memoryIdentity = memoryIdentity;
+      const preferences = await chrome.storage.local.get(draftSettingsKey);
+      activeProfile = data.owner ? { url, owner: data.owner, rememberLinks: data.rememberLinks } : null;
+      if (start) await loadAnswers(data, url);
+      if (location.href !== url) throw new Error('The application changed. Open Smart Apply on the current step.');
       session.generated = new Map();
       const guard = await chrome.runtime.sendMessage({ action: 'JF_GUARD_SUBMIT', enabled: true });
       if (!guard?.success) throw new Error('Submission guard unavailable; fill manually.');
@@ -208,6 +188,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return false;
     if (request.action === 'JF_SHOW_PANEL') {
+      learning.arm();
       if (!fillBusy && (!latestRun || runUrl !== location.href)) {
         latestRun = null;
         notice.feedback('');
@@ -225,8 +206,11 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
       else respond({ success: true, details: readApplicantFormDetails(document) });
     } else if (request.action === 'JF_PREVIEW') {
       if (fillBusy) { respond({ success: false, error: 'Fill already running.' }); return false; }
-      readSmartApplyPreferences().then(data => {
+      const url = location.href;
+      readSmartApplyPreferences().then(async data => {
         if (!data.candidateProfileReviewed || !data.candidateProfile) throw new Error('Review and save your candidate profile first.');
+        await loadAnswers(data, url);
+        if (location.href !== url) throw new Error('The application changed. Preview the current step.');
         session.profileVersion = data.candidateProfileVersion;
         respond({ success: true, ...session.scan(data.profile) });
       }).catch(error => respond({ success: false, error: error.message }));
