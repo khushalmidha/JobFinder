@@ -22,11 +22,14 @@ function officialUrl(value) {
 export default function JobsBoard() {
   const location=useLocation();
   const navigate=useNavigate();
-  const [sharedApplication]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('sharedApplication'));
-  const [tab, setTab] = useState(sharedApplication?'queue':'matching');
+  const [sharedApplication,setSharedApplication]=useState(null);
+  const [tab, setTab] = useState('matching');
   useEffect(()=>{
-    if(new URLSearchParams(location.hash.slice(1)).has('sharedApplication'))
-      navigate({pathname:location.pathname,search:location.search},{replace:true});
+    const url=new URLSearchParams(location.hash.slice(1)).get('sharedApplication');
+    if (!url) return;
+    setSharedApplication(previous=>({url,version:(previous?.version||0)+1}));
+    setTab('queue');
+    navigate({pathname:location.pathname,search:location.search},{replace:true});
   },[location.hash,location.pathname,location.search,navigate]);
   const [filters,setFilters] = useState({});
   const [page,setPage] = useState(1);
@@ -151,14 +154,14 @@ export default function JobsBoard() {
     {queueMessage&&<p role="status" className="text-sm text-zinc-300">{queueMessage}</p>}
     <div role="tablist" aria-label="Job sections" className="flex flex-wrap gap-2">
       {Object.entries(tabs).map(([key,label])=><button key={key} type="button" role="tab" id={'job-tab-'+key}
-        aria-controls="job-view" aria-selected={tab===key} onClick={()=>{setTab(key);setPage(1);}}
+        aria-controls="job-view" aria-selected={tab===key} onClick={()=>{setTab(key);setPage(1);if(key!=='queue')setSharedApplication(null);}}
         className={control+' '+(tab===key?'border-yellow-500 bg-yellow-500/10 text-yellow-300':'')}>
         {label}{key==='notifications'&&unread>0?' ('+unread+')':''}
       </button>)}
     </div>
     {error&&<p role="alert" className="rounded-lg border border-red-800 p-3 text-sm text-red-300">{error}</p>}
     <section id="job-view" role="tabpanel" aria-labelledby={'job-tab-'+tab} className="space-y-3">
-      {tab==='queue' ? <ApplicationQueuePanel revision={change} sharedApplication={sharedApplication} onMarkApplied={job=>classifyApplication(job,true)} /> :
+      {tab==='queue' ? <ApplicationQueuePanel key={sharedApplication?.version||0} revision={change} sharedApplication={sharedApplication?.url} onMarkApplied={job=>classifyApplication(job,true)} /> :
       tab==='notifications' ? <>
         {!notices.length&&<p className="rounded-xl border border-zinc-800 p-5 text-sm text-zinc-400">No new matching jobs yet.</p>}
         {notices.map(notice=><article key={notice._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 p-4">
