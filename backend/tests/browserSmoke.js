@@ -570,6 +570,14 @@ async function main() {
     const saved = page.getByRole('article').filter({has:page.getByRole('heading',{name:'Manual Fixture Internship',exact:true})});
     await saved.getByText('Saved link · Eligibility unconfirmed',{exact:true}).waitFor();
     assert.equal(await saved.getByRole('link',{name:'Open application'}).getAttribute('href'),'https://forms.gle/SyntheticFixture');
+    await saved.getByRole('button',{name:'Queue for Smart Apply',exact:true}).click();
+    await page.getByRole('tab',{name:'Application queue',exact:true}).click();
+    await saved.getByText('Waiting for Smart Apply',{exact:true}).waitFor();
+    await page.getByText('Import WhatsApp job links',{exact:true}).click();
+    await page.getByLabel('WhatsApp messages',{exact:true}).fill('Company: Added from chat\nRole: Campus Intern\nhttps://forms.gle/ChatFixture');
+    await page.getByRole('button',{name:'Preview job links',exact:true}).click();
+    await page.getByRole('button',{name:'Add 1 to queue',exact:true}).click();
+    await page.getByRole('heading',{name:'Campus Intern',exact:true}).waitFor();
     await saved.getByRole('button',{name:'Mark applied',exact:true}).click();
     await page.getByRole('tab',{name:'Applied',exact:true}).click();
     await saved.getByRole('button',{name:'Undo applied',exact:true}).waitFor();

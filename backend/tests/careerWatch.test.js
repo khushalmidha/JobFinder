@@ -13,6 +13,62 @@ beforeEach(async()=>{process.env.RESEARCH_STOP='false';await Promise.all(models.
 async function request(path,method='GET',body,userId=owner){const r=await fetch(base+path,{method,headers:{...(userId?{Authorization:'Bearer '+jwt.sign({_id:String(userId)},process.env.JWT_SECRET)}:{}),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});return {status:r.status,data:await r.json()};}
 async function seed(){await Config.create({userId:owner,enabled:true,dailyRequestLimit:100});return Task.create({userId:owner,company:'Fixture',domain:'fixture.example',careersUrl:'https://fixture.example/careers',nextScanAt:new Date(0)});}
 
+test('application queue preserves interrupted, unsupported and closed jobs and rejects late attempts',async()=>{
+ const queue=require('../services/applicationQueue');
+ const now=new Date();
+ const shared={url:'https://docs.google.com/forms/d/e/queue-fixture/viewform?entry.1=secret',
+  company:'Synthetic Engineering',title:'Graduate Engineer'};
+ const imported=await request('/application-queue/import','POST',{links:[shared,shared]});
+ assert.deepEqual(imported.data,{queued:1,alreadyQueued:0});
+ assert.deepEqual((await request('/application-queue/import','POST',{links:[shared]})).data,{queued:0,alreadyQueued:1});
+ assert.equal((await request('/application-queue/import','POST',{links:[{...shared,url:'https://chat.whatsapp.com/invite'}]})).status,400);
+ assert.equal((await request('/application-queue','GET',undefined,other)).data.total,0);
+ const [a,b]=await Promise.all([queue.claim(owner,now),queue.claim(owner,now)]);
+ const claimed=a||b;
+ assert.equal(Boolean(a)+Boolean(b),1);
+ assert.equal(claimed.url,'https://docs.google.com/forms/d/e/queue-fixture/viewform');
+ const result={attemptId:claimed.attemptId,state:'manual_needed',reason:'no_fields'};
+ assert.equal(await queue.finish(other,claimed.id,result,now),false);
+ const later=new Date(+now+181000);
+ assert.equal((await queue.list(owner,1,later)).jobs[0].queue.reason,'browser_timeout');
+ assert.equal(await queue.finish(owner,claimed.id,result,later),false);
+ assert.equal((await queue.enqueue(owner,claimed.id,true,later)).state,'queued');
+ const next=await queue.claim(owner,later);
+ assert.notEqual(next.attemptId,claimed.attemptId);
+ assert.equal(await queue.finish(owner,claimed.id,result,later),false);
+ assert.equal(await queue.finish(owner,next.id,{...result,attemptId:next.attemptId},later),true);
+ assert.equal((await queue.list(owner,1,later)).jobs[0].queue.reason,'no_fields');
+ await Job.updateOne({_id:next.id},{$set:{closedAt:later}});
+ assert.equal((await queue.list(owner,1,later)).jobs[0].queue.reason,'opening_closed');
+ assert.equal((await Job.findById(next.id)).appliedAt,undefined);
+ const matches=await Job.create([
+  {userId:owner,url:'https://fixture.example/jobs/verified',profileMatch:true},
+  {userId:other,url:'https://fixture.example/jobs/private',profileMatch:true},
+  {userId:owner,url:'https://fixture.example/jobs/unconfirmed',profileMatch:false}
+ ]);
+ const bulk=await request('/application-queue/matches','POST',{ids:matches.map(job=>String(job._id))});
+ assert.deepEqual(bulk.data,{queued:1});
+ assert.equal((await queue.claim(owner,later)).url,matches[0].url);
+});
+
+test('WhatsApp parsing discards invitation links and chat metadata, and canonicalizes form duplicates',async()=>{
+ const {extractSharedApplicationLinks}=await import('../../web/src/services/sharedApplicationLinks.js');
+ const rows=extractSharedApplicationLinks(`12/08/26, 08:05 - +91 0000000000: Hiring
+Company: Fixture Company
+Role: SWE Intern
+https://docs.google.com/forms/u/1/d/e/fixture/viewform?entry.100=private
+
+[12/08/26, 08:06]: https://docs.google.com/forms/d/e/fixture/viewform?usp=sharing
+https://chat.whatsapp.com/invite
+https://www.linkedin.com/jobs/view/123
+https://docs.google.com/forms/d/fixture/edit
+https://board.example/careers/sample?jobId=123.`);
+ assert.deepEqual(rows,[
+  {url:'https://docs.google.com/forms/d/e/fixture/viewform',company:'Fixture Company',title:'SWE Intern',selected:true},
+  {url:'https://board.example/careers/sample?jobId=123',company:'',title:'',selected:true}
+ ]);
+});
+
 test('saving external application links deduplicates URLs and keeps unknown eligibility out of Matches',async()=>{
  const input={company:'Campus Fixture',title:'Graduate Developer',applyUrl:'https://docs.google.com/forms/d/e/fixture-form/viewform?usp=sharing&entry.123=private-prefill',
   originalPostUrl:'https://www.linkedin.com/posts/fixture-opening?utm_source=share'};
