@@ -17,15 +17,16 @@ function getUrl(value) {
   } catch { return null; }
 }
 
-export default function ApplicationQueuePanel({ revision, onMarkApplied }) {
+export default function ApplicationQueuePanel({ revision, onMarkApplied, sharedApplication }) {
   const [data,setData]=useState({jobs:[],total:0,limit:50});
   const [page,setPage]=useState(1);
   const [filterText,setFilterText]=useState('');
-  const [previews,setPreviews]=useState([]);
+  const [previews,setPreviews]=useState(()=>sharedApplication?extractSharedApplicationLinks(sharedApplication).slice(0,1):[]);
   const [foundCount,setFoundCount]=useState(0);
-  const [message,setMessage]=useState('');
+  const [message,setMessage]=useState(()=>sharedApplication&&!previews.length?'This link does not look like a direct application or responder form.':'');
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const [automaticBusy,setAutomaticBusy]=useState(false);
   const [reload,setReload]=useState(0);
 
   useEffect(()=>{
@@ -38,6 +39,16 @@ export default function ApplicationQueuePanel({ revision, onMarkApplied }) {
     return()=>{live=false;clearInterval(timer);};
   },[revision,page,reload]);
 
+  async function toggleAutomatic() {
+    setAutomaticBusy(true);
+    setError('');
+    try {
+      const {data:result}=await api.put('/career-watch/application-queue/automatic',{enabled:!data.automaticEnabled});
+      setData(previous=>({...previous,automaticEnabled:result.automaticEnabled}));
+      setReload(value=>value+1);
+    } catch {setError('Could not change automatic Smart Apply.');}
+    finally {setAutomaticBusy(false);}
+  }
   function preview(value) {
     const links=extractSharedApplicationLinks(value);
     setFoundCount(links.length);
@@ -75,12 +86,23 @@ export default function ApplicationQueuePanel({ revision, onMarkApplied }) {
   const selected=previews.filter(row=>row.selected);
   return <div className="space-y-3">
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 text-sm">
-      <p className="font-semibold">{data.total} applications in queue</p>
-      <p className="mt-1 text-zinc-400">In Brave, right-click JobFinder → Prepare a queued application. Mark it applied after the employer confirms submission.</p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-semibold">{data.total} applications in queue</p>
+          <p className="mt-1 text-zinc-400">{data.automaticEnabled
+            ? 'Matching jobs enter the queue automatically. Smart Apply prepares them while Brave is open.'
+            : 'Enable automatic Smart Apply to queue matching jobs and prepare them in Brave.'}</p>
+          <p className="mt-1 text-zinc-400">Close reviewed preparation tabs to free a slot. Submit and mark applications yourself.</p>
+        </div>
+        <button type="button" className={button} aria-pressed={Boolean(data.automaticEnabled)}
+          disabled={automaticBusy||data.automaticEnabled===undefined} onClick={toggleAutomatic}>
+          {data.automaticEnabled?'Pause automatic Smart Apply':'Enable automatic Smart Apply'}
+        </button>
+      </div>
     </div>
-    <details className="rounded-xl border border-zinc-800 p-4">
+    <details open={sharedApplication?true:undefined} className="rounded-xl border border-zinc-800 p-4">
       <summary className="cursor-pointer font-semibold">Import WhatsApp job links</summary>
-      <p className="mt-2 text-sm text-zinc-400">Paste job messages or choose a text export. Only the selected links, company names and job titles are saved.</p>
+      <p className="mt-2 text-sm text-zinc-400">In WhatsApp Web, right-click a job link and choose Queue this job link in JobFinder. For several jobs, choose a text export or paste messages. Only selected links, company names and job titles are saved.</p>
       <form onSubmit={importLinks} className="mt-3 space-y-3">
         <label className="block text-sm">WhatsApp messages
           <textarea className={input} rows={4} value={filterText} maxLength={1048576}

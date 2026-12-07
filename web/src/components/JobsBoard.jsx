@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import api from '../services/api';
 import ApplicationQueuePanel from './ApplicationQueuePanel';
 
@@ -20,7 +20,14 @@ function officialUrl(value) {
 }
 
 export default function JobsBoard() {
-  const [tab, setTab] = useState('matching');
+  const location=useLocation();
+  const navigate=useNavigate();
+  const [sharedApplication]=useState(()=>new URLSearchParams(location.hash.slice(1)).get('sharedApplication'));
+  const [tab, setTab] = useState(sharedApplication?'queue':'matching');
+  useEffect(()=>{
+    if(new URLSearchParams(location.hash.slice(1)).has('sharedApplication'))
+      navigate({pathname:location.pathname,search:location.search},{replace:true});
+  },[location.hash,location.pathname,location.search,navigate]);
   const [filters,setFilters] = useState({});
   const [page,setPage] = useState(1);
   const [data,setData] = useState({jobs:[],total:0,limit:50});
@@ -151,7 +158,7 @@ export default function JobsBoard() {
     </div>
     {error&&<p role="alert" className="rounded-lg border border-red-800 p-3 text-sm text-red-300">{error}</p>}
     <section id="job-view" role="tabpanel" aria-labelledby={'job-tab-'+tab} className="space-y-3">
-      {tab==='queue' ? <ApplicationQueuePanel revision={change} onMarkApplied={job=>classifyApplication(job,true)} /> :
+      {tab==='queue' ? <ApplicationQueuePanel revision={change} sharedApplication={sharedApplication} onMarkApplied={job=>classifyApplication(job,true)} /> :
       tab==='notifications' ? <>
         {!notices.length&&<p className="rounded-xl border border-zinc-800 p-5 text-sm text-zinc-400">No new matching jobs yet.</p>}
         {notices.map(notice=><article key={notice._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 p-4">

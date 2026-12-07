@@ -24,6 +24,7 @@ export function PrepareApplicationQueue({ openSettings }) {
   return <main className="mx-auto max-w-xl space-y-4 p-5">
     <h1 className="text-xl font-semibold">Prepare a queued application</h1>
     <p className="text-sm text-zinc-300">Smart Apply opens queued applications in background tabs and fills fields from your reviewed profile. Review each form before attaching files or submitting.</p>
+    <p className="text-sm text-zinc-400">Enable automatic preparation from Jobs → Application queue in JobFinder to run while Brave is open.</p>
     <div className="flex flex-wrap gap-2">
       <button className="rounded-lg bg-yellow-400 px-3 py-2 text-sm font-semibold text-zinc-950 disabled:opacity-50"
         disabled={busy} onClick={()=>prepare(false)}>{busy?'Preparing…':'Prepare next job'}</button>

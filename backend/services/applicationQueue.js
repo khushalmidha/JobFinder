@@ -1,5 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const Job = require('../models/CareerWatchJob');
+const Config = require('../models/CareerWatchConfig');
 const { saveApplicationLink, normalizeApplicationLink } = require('./savedApplicationLinks');
 
 const leaseMs = 180000;
@@ -38,6 +39,17 @@ async function enqueueMatches(userId, ids, now = new Date()) {
     'applicationQueue.state':{$exists:false}
   },{$set:{applicationQueue:{state:'queued',queuedAt:now}}});
   return {queued:result.modifiedCount};
+}
+
+async function enqueueAutomaticMatches(userId, id = null, now = new Date()) {
+  if (!await Config.exists({userId,automaticApplicationQueue:true})) return 0;
+  const result = await Job.updateMany({
+    userId, profileMatch:true, appliedAt:null, ...active(now),
+    $and:[{$or:[{locationRegion:'India'},{remoteEligibility:'india'}]}],
+    ...(id ? {_id:id} : {}),
+    'applicationQueue.state':{$exists:false}
+  },{$set:{applicationQueue:{state:'queued',queuedAt:now}}});
+  return result.modifiedCount;
 }
 
 async function list(userId, page = 1, now = new Date()) {
@@ -99,4 +111,4 @@ async function importSharedLinks(userId, values) {
   return {queued,alreadyQueued};
 }
 
-module.exports = { enqueue, enqueueMatches, list, claim, finish, importSharedLinks };
+module.exports = { enqueue, enqueueMatches, enqueueAutomaticMatches, list, claim, finish, importSharedLinks };

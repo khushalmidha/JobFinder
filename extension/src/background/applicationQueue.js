@@ -1,6 +1,9 @@
 import { sendToApplicationTab } from '../utils/applicationTab.js';
+import { profileOwner } from '../utils/profileMemory.js';
 
 export const prepareQueueMenu = 'prepare-application-queue';
+export const preparationAlarm = 'jobfinder-automatic-preparation';
+const automaticReviewTabs = 'jobfinder-automatic-review-tabs';
 const deadline = 90000;
 const pause = () => new Promise(resolve => setTimeout(resolve, 350));
 const manual = reason => ({state:'manual_needed',reason});
@@ -24,12 +27,36 @@ function expectedPage(original, actual) {
     original.hostname === 'forms.gle' && destination.hostname === 'docs.google.com';
 }
 
-async function prepare(job) {
+export async function ensurePreparationAlarm() {
+  if (!await chrome.alarms.get(preparationAlarm))
+    await chrome.alarms.create(preparationAlarm,{periodInMinutes:1});
+}
+
+async function availableReviewSlot() {
+  const {[automaticReviewTabs]:stored=[]}=await chrome.storage.session.get(automaticReviewTabs);
+  const openIds=new Set((await chrome.tabs.query({})).map(tab=>tab.id));
+  const openReviewTabs=stored.filter(id=>openIds.has(id));
+  await chrome.storage.session.set({[automaticReviewTabs]:openReviewTabs});
+  return openReviewTabs.length<3;
+}
+
+function tokenEmail(token) {
+  try {
+    const payload=JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+    return String(payload.email||'').trim().toLowerCase();
+  } catch { return ''; }
+}
+
+async function prepare(job, profileBinding) {
   const url = approvedPage(job.url);
   if (!url) return manual('unsupported_host');
   const stopAt = Date.now() + deadline;
   const opened = await chrome.tabs.create({url:url.href,active:false});
   const tabId=opened.id;
+  if (profileBinding) {
+    const {[automaticReviewTabs]:ids=[]}=await chrome.storage.session.get(automaticReviewTabs);
+    await chrome.storage.session.set({[automaticReviewTabs]:[...ids,tabId]});
+  }
   const keep = reason => ({...manual(reason),tabId});
   let tab;
   while (Date.now() < stopAt) {
@@ -41,7 +68,7 @@ async function prepare(job) {
   if (Date.now() >= stopAt) return keep('browser_timeout');
   if (!expectedPage(url,tab.url)) return keep('different_destination');
   const preparedUrl = tab.url;
-  const started = await sendToApplicationTab(tab,{action:'JF_START_FILL',queuePreparation:true,expectedUrl:preparedUrl});
+  const started = await sendToApplicationTab(tab,{action:'JF_START_FILL',queuePreparation:true,expectedUrl:preparedUrl,profileBinding});
   if (!started?.success || !started.running) return keep('could_not_fill');
   while (Date.now() < stopAt) {
     await pause();
@@ -61,18 +88,25 @@ async function prepare(job) {
   return keep('browser_timeout');
 }
 
-export async function prepareNextApplication(batch = false) {
+export async function prepareNextApplication(batch = false, automatic = false) {
   if (active) return {success:false,message:'An application is already being prepared in this browser.'};
   active = true;
   try {
-    const {token,backendUrl='https://jobfinder.3.90.33.57.sslip.io',candidateProfile,candidateProfileReviewed} =
-      await chrome.storage.local.get(['token','backendUrl','candidateProfile','candidateProfileReviewed']);
+    const {token,backendUrl='https://jobfinder.3.90.33.57.sslip.io',candidateProfile,candidateProfileReviewed,candidateProfileVersion} =
+      await chrome.storage.local.get(['token','backendUrl','candidateProfile','candidateProfileReviewed','candidateProfileVersion']);
     if (!token) return {success:false,message:'Sign in to JobFinder from Extension Settings first.'};
     if (!candidateProfile || !candidateProfileReviewed) return {success:false,message:'Review and save your candidate profile first.'};
     const backend = new URL(backendUrl);
     if (backend.username || backend.password || (backend.protocol !== 'https:' &&
       !(backend.protocol==='http:' && ['localhost','127.0.0.1'].includes(backend.hostname))))
       return {success:false,message:'Set an HTTPS JobFinder URL in Extension Settings.'};
+    let profileBinding;
+    if (automatic) {
+      const owner=profileOwner(candidateProfile);
+      if (!owner || tokenEmail(token)!==owner) return {success:false,message:'Review a profile with the same email as the signed-in JobFinder account.'};
+      if (!await availableReviewSlot()) return {success:true,tabs:[]};
+      profileBinding={owner,version:candidateProfileVersion};
+    }
     async function call(route,body) {
       const response = await fetch(new URL('/api/career-watch/application-queue/'+route,backend),{
         method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
@@ -84,10 +118,10 @@ export async function prepareNextApplication(batch = false) {
     let ready=0,manualNeeded=0;
     const tabs=[];
     for (let index=0;index<(batch?3:1);index++) {
-      const {job}=await call('claim',{});
+      const {job}=await call('claim',automatic?{automatic:true}:{});
       if (!job) break;
       let result;
-      try { result=await prepare(job); } catch { result=manual('could_not_fill'); }
+      try { result=await prepare(job,profileBinding); } catch { result=manual('could_not_fill'); }
       const {tabId,...outcome}=result;
       if (tabId) tabs.push({id:tabId,title:job.title});
       await call(encodeURIComponent(job.id)+'/result',{attemptId:job.attemptId,...outcome});
