@@ -9,7 +9,13 @@ The queue connects jobs from Matches, Saved links and WhatsApp messages to the s
 3. Preparation uses local profile fields. Draft provider calls and automatic resume attachments are disabled in this flow. Form questions, answers, credential values and resume bytes are not written into the website queue. The queue records status, counts and a short reason. A lease that expires is shown as requiring manual attention and can be retried explicitly.
 4. A prepared job stays in the queue for review. For unsupported or incomplete forms, **Open application** lets the applicant continue manually. **Mark applied** records the applicant's confirmation, and **Applied** preserves history. Closing or expiring an opening doesn't delete it. A successful fill isn't evidence of submission.
 
+### Automatic mode
+
+From Jobs → Application queue, enable automatic Smart Apply once. The server queues existing and newly discovered open India or India-remote roles with an explicit July 2027 profile match, along with application links you save. Brave prepares one queued job on each one-minute alarm while signed in with a reviewed profile whose email matches the JobFinder account. Up to three automatically opened review tabs are held per browser session. Close tabs to free space. Pausing prevents new automatic claims and keeps existing queue items for manual use. A preparation already underway can finish.
+
 ## Phase 2. WhatsApp intake
+
+On WhatsApp Web, right-click a direct application link and choose **Queue this job link in JobFinder**. JobFinder opens a preview for that one link. Confirm the employer and title before adding it to the queue. This path uses the link selected in the browser context menu and does not read the conversation.
 
 Paste selected job messages or export the relevant WhatsApp chat **without media** and choose its text file. The browser extracts direct application links, removes common tracking parameters and prefilled Google Forms values, collapses duplicate links, and proposes a company and role only when explicitly labelled in a message with one application link. Review or edit those details before importing. The server receives only the selected URLs, company names and titles. Group invitations, sender phone numbers and chat history stay outside the queue. [WhatsApp export help](https://faq.whatsapp.com/1180414079177245/?cms_platform=android&locale=en_US)
 

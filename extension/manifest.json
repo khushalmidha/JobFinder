@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "JobFinder Application Assistant",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "description": "Preview and fill supported fields from an applicant-reviewed profile. Manual submission only.",
   "action": {
     "default_title": "Show Smart Apply on this tab",
@@ -18,7 +18,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "exclude_matches": ["*://linkedin.com/*", "*://*.linkedin.com/*"],
+      "exclude_matches": ["*://linkedin.com/*", "*://*.linkedin.com/*", "*://web.whatsapp.com/*"],
       "js": ["src/content/index.js"],
       "all_frames": false,
       "match_about_blank": true,
@@ -27,6 +27,7 @@
   ],
   "permissions": [
     "storage",
+    "alarms",
     "activeTab",
     "contextMenus",
     "clipboardRead",

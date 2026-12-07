@@ -1,6 +1,7 @@
 const { postingEvidence } = require('./jobPostingEvidence');
 const crypto=require('node:crypto');
 const { Types }=require('mongoose');
+const {enqueueAutomaticMatches}=require('./applicationQueue');
 const Task=require('../models/CareerWatchTask'),Config=require('../models/CareerWatchConfig'),Job=require('../models/CareerWatchJob'),Notification=require('../models/CareerWatchNotification');
 const {fetchPublicPage,robotsAllows}=require('./safePublicFetch');
 const INTERVAL_MS=5*3600000;
@@ -446,6 +447,8 @@ async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests
    if(!renewal.matchedCount){result.status='lease_lost';break;}
    const region=locationRegion(row.location),locationPriority=region==='India'?2:region==='unknown'?1:0;
    const updated=await saveCareerJob(userId,{...row,...(row.sourceType==='official_amazon'?{closedAt:null}:{}),description:row.description.slice(0,20000),company:task.company,domain:task.domain,companyRegion:task.region,locationRegion:region,locationPriority,lastSeenAt:clock(),salaryStatus:'unverified'},clock());
+   if(updated?.profileMatch && config.automaticApplicationQueue && (region==='India'||row.remoteEligibility==='india'))
+    await enqueueAutomaticMatches(userId,updated._id,clock());
    if(updated && (!updated.validThrough || updated.validThrough > clock()) && (row.eligibility==='eligible'||row.profileMatch)&&(region==='India'||row.remoteEligibility==='india')){
     const note=await Notification.updateOne({userId,jobId:updated._id},{$setOnInsert:{title:row.title,company:task.company,url:row.url}},{upsert:true});result.newJobs+=note.upsertedCount||0;
     if (updated.profileMatch && !updated.closedAt && !updated.appliedAt && config.discoverContacts!==false) {

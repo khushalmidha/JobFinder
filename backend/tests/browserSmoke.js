@@ -578,6 +578,19 @@ async function main() {
     await page.getByRole('button',{name:'Preview job links',exact:true}).click();
     await page.getByRole('button',{name:'Add 1 to queue',exact:true}).click();
     await page.getByRole('heading',{name:'Campus Intern',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Enable automatic Smart Apply'}).click();
+    await page.getByRole('button',{name:'Pause automatic Smart Apply'}).waitFor();
+    await page.getByRole('heading',{name:'2027 SDE Intern',exact:true}).waitFor();
+    await page.goto(base+'/jobs#'+new URLSearchParams({
+      sharedApplication:'https://docs.google.com/forms/d/e/web-share/viewform?entry.1=private'
+    }));
+    await page.getByText('https://docs.google.com/forms/d/e/web-share/viewform',{exact:true}).waitFor();
+    await page.getByRole('textbox',{name:'Company for job link 1'}).fill('WhatsApp Web Fixture');
+    await page.getByRole('textbox',{name:'Title for job link 1'}).fill('Shared SWE job');
+    await page.getByRole('button',{name:'Add 1 to queue',exact:true}).click();
+    await page.getByRole('heading',{name:'Shared SWE job',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Pause automatic Smart Apply'}).click();
+    await page.getByRole('button',{name:'Enable automatic Smart Apply'}).waitFor();
     await saved.getByRole('button',{name:'Mark applied',exact:true}).click();
     await page.getByRole('tab',{name:'Applied',exact:true}).click();
     await saved.getByRole('button',{name:'Undo applied',exact:true}).waitFor();

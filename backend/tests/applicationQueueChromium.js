@@ -4,16 +4,18 @@ const http=require('node:http');
 const path=require('node:path');
 const { chromium }=require('playwright');
 
-test('combined queue and built extension prepares a page and retains manual work without submitting', {timeout:90000}, async()=>{
+test('alarm prepares a queued page in the background without a click and retains manual work', {timeout:120000}, async()=>{
  const formUrl='https://docs.google.com/forms/d/e/jobfinder-synthetic/viewform';
  const results=[];
+ const token='fixture.'+Buffer.from(JSON.stringify({email:'fixture@example.org'})).toString('base64url')+'.fixture';
  let active=true,submits=0,served=0;
  const server=http.createServer(async(request,response)=>{
   let data='';
   for await(const chunk of request)data+=chunk;
-  assert.equal(request.headers.authorization,'Bearer synthetic-key');
+  assert.equal(request.headers.authorization,'Bearer '+token);
   response.setHeader('Content-Type','application/json');
   if(request.url.endsWith('/claim')){
+   assert.deepEqual(JSON.parse(data),{automatic:true});
    response.end(JSON.stringify({job:active?{id:'fixture',title:'Fixture job',url:formUrl,attemptId:'test-attempt'}:null}));
    active=false;
   } else if(request.url.endsWith('/fixture/result')){
@@ -36,11 +38,11 @@ test('combined queue and built extension prepares a page and retains manual work
    return url.startsWith(origin)||url.startsWith('chrome-extension:')?route.continue():route.abort();
   });
   const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
-  await worker.evaluate(async backendUrl=>chrome.storage.local.set({
-   backendUrl,token:'synthetic-key',candidateProfileReviewed:true,candidateProfileVersion:1,
+  await worker.evaluate(async ({backendUrl,token})=>chrome.storage.local.set({
+   backendUrl,token,candidateProfileReviewed:true,candidateProfileVersion:1,
    candidateProfile:{firstName:'Synthetic',email:'fixture@example.org'},
    smartApplyDraftProviders:{enabled:true,gemini:'unused-key'}
-  }),origin);
+  }),{backendUrl:origin,token});
   await worker.evaluate(()=>{
    // Browser-created background tabs can start their first navigation before
    // Playwright attaches its interceptors. Start blank and navigate through the
@@ -50,15 +52,21 @@ test('combined queue and built extension prepares a page and retains manual work
     globalThis.queueTestNavigation={url,resolve:()=>resolve(tab)};
    }));
   });
-  const control=await context.newPage();
-  await control.goto('chrome-extension://'+new URL(worker.url()).hostname+'/index.html#mode=application-queue');
-  const opened=context.waitForEvent('page');
-  await control.getByRole('button',{name:'Prepare next job'}).click();
+  const opened=context.waitForEvent('page',{timeout:60000});
+  await worker.evaluate(async()=>{
+   const name='jobfinder-automatic-preparation';
+   if(!await chrome.alarms.get(name))throw Error('Missing automatic preparation alarm');
+   await chrome.alarms.create(name,{when:Date.now()+500});
+  });
   const form=await opened;
   assert.equal(await worker.evaluate(()=>globalThis.queueTestNavigation.url),formUrl);
   await form.goto(formUrl);
   await worker.evaluate(()=>{globalThis.queueTestNavigation.resolve();delete globalThis.queueTestNavigation;});
-  await control.getByText(/Fixture job needs manual attention/).waitFor();
+  for(let wait=0;wait<120&&!results.length;wait++) await new Promise(resolve=>setTimeout(resolve,250));
+  assert.deepEqual(await worker.evaluate(async()=>{
+   const data=await chrome.storage.session.get('jobfinder-automatic-review-tabs');
+   return data['jobfinder-automatic-review-tabs']?.length;
+  }),1);
   assert.equal(form.url(),formUrl,JSON.stringify(results));
   assert.equal(results[0]?.reason,'review_fields',JSON.stringify({results,served,title:await form.title(),inputs:await form.locator('input').count()}));
   assert.equal(await form.locator('#first').inputValue(),'Synthetic');

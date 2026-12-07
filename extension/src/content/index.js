@@ -81,7 +81,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
     session.submitted = new Map(response?.entries || []);
     session.memoryIdentity = memoryIdentity;
   }
-  function startFill(detached, respond, preparation = false) {
+  function startFill(detached, respond, preparation = false, profileBinding = null) {
     if (fillBusy) {
       respond(detached ? status() : { success: false, error: 'Fill already running.' });
       return false;
@@ -96,6 +96,8 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
     showProgress(null);
     const run = async () => {
       const data = await readSmartApplyPreferences(detached && !preparation);
+      if (profileBinding && (data.owner!==profileBinding.owner || data.candidateProfileVersion!==profileBinding.version))
+        throw new Error('The reviewed profile changed before preparation.');
       const start = detached;
       if (!start && (!data.candidateProfileReviewed || session.profileVersion !== data.candidateProfileVersion)) throw new Error('Profile changed; save and preview again.');
       if (!data.candidateProfileReviewed || !data.candidateProfile) throw new Error('Review and save your candidate profile first.');
@@ -269,7 +271,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
         respond({ success:false,error:'The application changed before preparation started.' });
         return false;
       }
-      return startFill(request.action === 'JF_START_FILL', respond, request.queuePreparation === true);
+      return startFill(request.action === 'JF_START_FILL', respond, request.queuePreparation === true, request.profileBinding);
     } else if (request.action === 'JF_STOP') {
       stopRequested = true;
       session.stop(); respond(status());

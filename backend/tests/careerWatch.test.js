@@ -51,6 +51,45 @@ test('application queue preserves interrupted, unsupported and closed jobs and r
  assert.equal((await queue.claim(owner,later)).url,matches[0].url);
 });
 
+test('automatic preparation preference queues only open matching India jobs and respects owner and pause',async()=>{
+ const root='/application-queue';
+ const job={userId:owner,profileMatch:true,locationRegion:'India'};
+ await Job.create([
+  {...job,url:'https://fixture.example/jobs/india'},
+  {...job,url:'https://fixture.example/jobs/remote',locationRegion:'unknown',remoteEligibility:'india'},
+  {...job,url:'https://fixture.example/jobs/overseas',locationRegion:'foreign'},
+  {...job,url:'https://fixture.example/jobs/unknown-batch',profileMatch:false},
+  {...job,url:'https://fixture.example/jobs/applied',appliedAt:new Date()},
+  {...job,url:'https://fixture.example/jobs/closed',closedAt:new Date()},
+  {...job,url:'https://fixture.example/jobs/expired',validThrough:new Date(0)},
+  {...job,url:'https://fixture.example/jobs/other-owner',userId:other}
+ ]);
+ assert.equal((await request(root+'/automatic','PUT',{enabled:true},null)).status,401);
+ assert.equal((await request(root+'/claim','POST',{automatic:true})).data.job,null);
+ assert.deepEqual((await request(root+'/automatic','PUT',{enabled:true})).data,{automaticEnabled:true,queued:2});
+ assert.deepEqual((await request(root+'/automatic','PUT',{enabled:true})).data,{automaticEnabled:true,queued:0});
+ assert.equal((await request(root,'GET',undefined,other)).data.automaticEnabled,false);
+ await request('/jobs/links','POST',{company:'Fixture',title:'Saved role',applyUrl:'https://forms.gle/fixture'});
+ assert.equal((await request(root)).data.total,3);
+ assert.equal((await request(root+'/automatic','PUT',{enabled:false})).data.automaticEnabled,false);
+ assert.equal((await request(root+'/claim','POST',{automatic:true})).data.job,null);
+ assert.ok((await request(root+'/claim','POST',{})).data.job);
+});
+
+test('new matches enter the automatic queue on scanner ingestion',async()=>{
+ await seed();
+ await request('/application-queue/automatic','PUT',{enabled:true});
+ const input=async url=>{
+  const page=await fixture(url);
+  return {...page,text:page.text.replace('New graduate role.','New graduate role. 2027 batch eligible.')};
+ };
+ await service.runCareerWatchOnce({userId:owner,dryRun:false,fetchPage:input});
+ const {data}=await request('/application-queue');
+ assert.equal(data.total,1);
+ assert.equal(data.jobs[0].queue.state,'queued');
+ assert.ok((await request('/application-queue/claim','POST',{automatic:true})).data.job);
+});
+
 test('WhatsApp parsing discards invitation links and chat metadata, and canonicalizes form duplicates',async()=>{
  const {extractSharedApplicationLinks}=await import('../../web/src/services/sharedApplicationLinks.js');
  const rows=extractSharedApplicationLinks(`12/08/26, 08:05 - +91 0000000000: Hiring

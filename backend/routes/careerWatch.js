@@ -59,14 +59,30 @@ const activeIndiaJobs = now => ({
 });
 router.post('/jobs/links',wrap(async(req,res)=>{
  const result=await require('../services/savedApplicationLinks').saveApplicationLink(req.user._id,req.body||{});
+ if(await Config.exists({userId:req.user._id,automaticApplicationQueue:true}))
+  await applicationQueue.enqueue(req.user._id,result.job._id);
  res.status(result.alreadySaved?200:201).json(result);
 }));
 router.get('/application-queue',wrap(async(req,res)=>{
  const page=Math.max(1,Math.min(10000,parseInt(req.query.page)||1));
- res.json(await applicationQueue.list(req.user._id,page));
+ const userId=req.user._id;
+ const [queue,enabled]=await Promise.all([applicationQueue.list(userId,page),Config.exists({userId,automaticApplicationQueue:true})]);
+ res.json({...queue,automaticEnabled:Boolean(enabled)});
+}));
+router.put('/application-queue/automatic',wrap(async(req,res)=>{
+ const {enabled}=req.body||{},userId=req.user._id;
+ if(typeof enabled!=='boolean')throw Error('Choose whether automatic Smart Apply is enabled');
+ await Config.updateOne({userId},{$set:{automaticApplicationQueue:enabled}},{upsert:true});
+ const queued=enabled?await applicationQueue.enqueueAutomaticMatches(userId):0;
+ res.json({automaticEnabled:enabled,queued});
 }));
 router.post('/application-queue/import',wrap(async(req,res)=>res.json(await applicationQueue.importSharedLinks(req.user._id,req.body?.links))));
-router.post('/application-queue/claim',wrap(async(req,res)=>res.json({job:await applicationQueue.claim(req.user._id)})));
+router.post('/application-queue/claim',wrap(async(req,res)=>{
+ const {automatic}=req.body||{},userId=req.user._id;
+ if(automatic!==undefined&&typeof automatic!=='boolean')throw Error('Choose a valid preparation mode');
+ if(automatic&&!await Config.exists({userId,automaticApplicationQueue:true}))return res.json({job:null});
+ res.json({job:await applicationQueue.claim(userId)});
+}));
 router.post('/application-queue/matches',wrap(async(req,res)=>{
  const ids=req.body?.ids;
  if(!Array.isArray(ids)||!ids.length||ids.length>50||ids.some(id=>typeof id!=='string'||!mongoose.isValidObjectId(id)))

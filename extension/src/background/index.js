@@ -5,20 +5,44 @@
 import { draftSettingsKey, generateFieldDrafts } from '../utils/fieldDraftProviders.js';
 import { companyCaptureMode, companyCaptureUrl } from '../utils/companyCapture.js';
 import { handleSubmissionMemory } from './submissionStore.js';
-import { prepareNextApplication, prepareQueueMenu } from './applicationQueue.js';
+import { ensurePreparationAlarm, preparationAlarm, prepareNextApplication, prepareQueueMenu } from './applicationQueue.js';
+
+const whatsappJobMenu = 'queue-whatsapp-job-link';
+const whatsappOrigin = 'https://web.whatsapp.com';
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === preparationAlarm) void prepareNextApplication(false,true);
+});
+chrome.runtime.onStartup.addListener(() => { void ensurePreparationAlarm().catch(() => {}); });
 
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('JobFinder AI Auto-Apply extension installed.');
+  void ensurePreparationAlarm().catch(() => {});
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({id:companyCaptureMode,title:'Find company contacts',contexts:['action']});
     chrome.contextMenus.create({id:prepareQueueMenu,title:'Prepare a queued application',contexts:['action']});
+    chrome.contextMenus.create({id:whatsappJobMenu,title:'Queue this job link in JobFinder',contexts:['link'],
+      documentUrlPatterns:[whatsappOrigin+'/*'],targetUrlPatterns:['https://*/*']});
   });
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === companyCaptureMode) chrome.tabs.create({ url: companyCaptureUrl(tab?.url) });
   if (info.menuItemId === prepareQueueMenu) chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#mode=application-queue'});
+  if (info.menuItemId === whatsappJobMenu) void openSharedJob(info).catch(() => {});
 });
+
+async function openSharedJob({pageUrl,linkUrl}) {
+  if (new URL(pageUrl).origin !== whatsappOrigin || !linkUrl || linkUrl.length>2048) return;
+  const link=new URL(linkUrl);
+  if (link.protocol!=='https:' || link.username || link.password) return;
+  link.hash='';
+  if (['docs.google.com','forms.gle'].includes(link.hostname)) link.search='';
+  const {backendUrl='https://jobfinder.3.90.33.57.sslip.io'}=await chrome.storage.local.get('backendUrl');
+  const website=new URL('/jobs',backendUrl);
+  if (website.protocol!=='https:' || website.username || website.password) return;
+  website.hash=new URLSearchParams({sharedApplication:link.href}).toString();
+  await chrome.tabs.create({url:website.href});
+}
 
 // Message listener for coordinating content script, popup, and backend
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
