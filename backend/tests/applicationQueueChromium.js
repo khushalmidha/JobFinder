@@ -1,0 +1,76 @@
+const { test }=require('node:test');
+const assert=require('node:assert/strict');
+const http=require('node:http');
+const path=require('node:path');
+const { chromium }=require('playwright');
+
+test('combined queue and built extension prepares a page and retains manual work without submitting', {timeout:90000}, async()=>{
+ const formUrl='https://docs.google.com/forms/d/e/jobfinder-synthetic/viewform';
+ const results=[];
+ let active=true,submits=0,served=0;
+ const server=http.createServer(async(request,response)=>{
+  let data='';
+  for await(const chunk of request)data+=chunk;
+  assert.equal(request.headers.authorization,'Bearer synthetic-key');
+  response.setHeader('Content-Type','application/json');
+  if(request.url.endsWith('/claim')){
+   response.end(JSON.stringify({job:active?{id:'fixture',title:'Fixture job',url:formUrl,attemptId:'test-attempt'}:null}));
+   active=false;
+  } else if(request.url.endsWith('/fixture/result')){
+   results.push(JSON.parse(data));response.end('{"saved":true}');
+  } else {response.statusCode=404;response.end('{}');}
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const origin='http://127.0.0.1:'+server.address().port;
+ const extension=path.resolve(__dirname,'../../extension/dist');
+ let context;
+ try {
+  context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,
+   args:['--disable-extensions-except='+extension,'--load-extension='+extension,'--host-resolver-rules=MAP docs.google.com ~NOTFOUND']});
+  await context.route('**/*',route=>{
+   const url=route.request().url();
+   if(url===formUrl){served++;return route.fulfill({contentType:'text/html',body:`<!doctype html><title>Fixture application</title><form action="/fixture-submit">
+    <label>First name <input id="first"></label><label>Verification code <input id="otp" required autocomplete="one-time-code"></label>
+    <label>Resume <input id="resume" type="file" accept=".pdf"></label><button type="submit">Submit application</button></form>`});}
+   if(url.endsWith('/fixture-submit'))submits++;
+   return url.startsWith(origin)||url.startsWith('chrome-extension:')?route.continue():route.abort();
+  });
+  const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
+  await worker.evaluate(async backendUrl=>chrome.storage.local.set({
+   backendUrl,token:'synthetic-key',candidateProfileReviewed:true,candidateProfileVersion:1,
+   candidateProfile:{firstName:'Synthetic',email:'fixture@example.org'},
+   smartApplyDraftProviders:{enabled:true,gemini:'unused-key'}
+  }),origin);
+  await worker.evaluate(()=>{
+   // Browser-created background tabs can start their first navigation before
+   // Playwright attaches its interceptors. Start blank and navigate through the
+   // test context so the employer URL is served entirely by the fixture.
+   const create=chrome.tabs.create.bind(chrome.tabs);
+   chrome.tabs.create=({url,...options})=>create({...options,url:'about:blank'}).then(tab=>new Promise(resolve=>{
+    globalThis.queueTestNavigation={url,resolve:()=>resolve(tab)};
+   }));
+  });
+  const control=await context.newPage();
+  await control.goto('chrome-extension://'+new URL(worker.url()).hostname+'/index.html#mode=application-queue');
+  const opened=context.waitForEvent('page');
+  await control.getByRole('button',{name:'Prepare next job'}).click();
+  const form=await opened;
+  assert.equal(await worker.evaluate(()=>globalThis.queueTestNavigation.url),formUrl);
+  await form.goto(formUrl);
+  await worker.evaluate(()=>{globalThis.queueTestNavigation.resolve();delete globalThis.queueTestNavigation;});
+  await control.getByText(/Fixture job needs manual attention/).waitFor();
+  assert.equal(form.url(),formUrl,JSON.stringify(results));
+  assert.equal(results[0]?.reason,'review_fields',JSON.stringify({results,served,title:await form.title(),inputs:await form.locator('input').count()}));
+  assert.equal(await form.locator('#first').inputValue(),'Synthetic');
+  assert.equal(await form.locator('#otp').inputValue(),'');
+  assert.equal(await form.locator('#resume').evaluate(el=>el.files.length),0);
+  assert.equal(submits,0);
+  assert.equal(results.length,1);
+  assert.equal(results[0].state,'manual_needed');
+  assert.equal(typeof results[0].tabId,'undefined');
+  assert.ok(results[0].filledCount>=1);
+ } finally {
+  await context?.close();
+  await new Promise(resolve=>server.close(resolve));
+ }
+});

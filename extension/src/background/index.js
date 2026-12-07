@@ -5,23 +5,28 @@
 import { draftSettingsKey, generateFieldDrafts } from '../utils/fieldDraftProviders.js';
 import { companyCaptureMode, companyCaptureUrl } from '../utils/companyCapture.js';
 import { handleSubmissionMemory } from './submissionStore.js';
+import { prepareNextApplication, prepareQueueMenu } from './applicationQueue.js';
 
 chrome.runtime.onInstalled.addListener(() => {
   console.log('JobFinder AI Auto-Apply extension installed.');
-  chrome.contextMenus.removeAll(() => chrome.contextMenus.create({
-    id: companyCaptureMode,
-    title: 'Find company contacts',
-    contexts: ['action'],
-  }));
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({id:companyCaptureMode,title:'Find company contacts',contexts:['action']});
+    chrome.contextMenus.create({id:prepareQueueMenu,title:'Prepare a queued application',contexts:['action']});
+  });
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === companyCaptureMode) chrome.tabs.create({ url: companyCaptureUrl(tab?.url) });
+  if (info.menuItemId === prepareQueueMenu) chrome.tabs.create({url:chrome.runtime.getURL('index.html')+'#mode=application-queue'});
 });
 
 // Message listener for coordinating content script, popup, and backend
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (handleSubmissionMemory(request, sender, sendResponse)) return true;
+  if (request.action === 'JF_PREPARE_NEXT' && sender.id === chrome.runtime.id && sender.url?.startsWith(chrome.runtime.getURL(''))) {
+    prepareNextApplication(request.batch===true).then(sendResponse, () => sendResponse({success:false,message:'Could not prepare an application.'}));
+    return true;
+  }
   if (request.action === 'JF_OPEN_TOOLS') {
     if (sender.id !== chrome.runtime.id || !sender.tab?.id || sender.frameId !== 0) return false;
     const binding = new URLSearchParams({ tab: String(sender.tab.id), origin: new URL(sender.url).origin });

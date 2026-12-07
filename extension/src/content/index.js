@@ -81,7 +81,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
     session.submitted = new Map(response?.entries || []);
     session.memoryIdentity = memoryIdentity;
   }
-  function startFill(detached, respond) {
+  function startFill(detached, respond, preparation = false) {
     if (fillBusy) {
       respond(detached ? status() : { success: false, error: 'Fill already running.' });
       return false;
@@ -95,7 +95,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
     notice.feedback('');
     showProgress(null);
     const run = async () => {
-      const data = await readSmartApplyPreferences(detached);
+      const data = await readSmartApplyPreferences(detached && !preparation);
       const start = detached;
       if (!start && (!data.candidateProfileReviewed || session.profileVersion !== data.candidateProfileVersion)) throw new Error('Profile changed; save and preview again.');
       if (!data.candidateProfileReviewed || !data.candidateProfile) throw new Error('Review and save your candidate profile first.');
@@ -111,7 +111,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
         if (start) {
           session.profileVersion = data.candidateProfileVersion;
           let report = await session.fillStep(data.profile, showProgress);
-          if (preferences[draftSettingsKey]?.enabled && !stopRequested && location.href === url) {
+          if (!preparation && preferences[draftSettingsKey]?.enabled && !stopRequested && location.href === url) {
             const targets = session.rows.filter(row => row.action === 'needs_review' &&
               ['WRITTEN_ANSWER', 'UNKNOWN_REQUIRED', 'UNMATCHED_OPTIONAL'].includes(row.decision.type))
               .flatMap(row => {
@@ -265,7 +265,11 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
       void read().then(finish, error => finish({ success: false, error: error.message }));
       return true;
     } else if (request.action === 'JF_FILL' || request.action === 'JF_START_FILL') {
-      return startFill(request.action === 'JF_START_FILL', respond);
+      if (request.queuePreparation === true && request.expectedUrl !== location.href) {
+        respond({ success:false,error:'The application changed before preparation started.' });
+        return false;
+      }
+      return startFill(request.action === 'JF_START_FILL', respond, request.queuePreparation === true);
     } else if (request.action === 'JF_STOP') {
       stopRequested = true;
       session.stop(); respond(status());

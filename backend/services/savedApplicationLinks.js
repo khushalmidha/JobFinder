@@ -33,7 +33,7 @@ function label(value, field) {
   return text;
 }
 
-async function saveApplicationLink(userId, input, now = new Date()) {
+async function saveApplicationLink(userId, input, now = new Date(), sourceKind = 'manual') {
   const url = link(input.applyUrl);
   const title = label(input.title, 'a job title');
   const company = label(input.company, 'a company name');
@@ -41,7 +41,7 @@ async function saveApplicationLink(userId, input, now = new Date()) {
   const key = { userId, url };
   try {
     await Job.updateOne(key, { $setOnInsert: {
-      title, company, domain: new URL(url).hostname, sourceType: 'manual_link', applyUrl: url,
+      title, company, domain: new URL(url).hostname, sourceType: 'manual_link', manualSourceKind:sourceKind, applyUrl: url,
       eligibility: 'needs_review', profileMatch: false, firstSeenAt: now,
       eligibilityReason: 'Saved from an application link. Confirm eligibility with the employer.'
     } }, { upsert: true, runValidators: true });
@@ -53,4 +53,4 @@ async function saveApplicationLink(userId, input, now = new Date()) {
   return { job: await Job.findOne(key).select('_id title company').lean(), alreadySaved: !result.modifiedCount };
 }
 
-module.exports = { saveApplicationLink };
+module.exports = { saveApplicationLink, normalizeApplicationLink: link };

@@ -4,6 +4,7 @@ import './index.css';
 import { Settings, Sparkles, Send, MailOpen, ClipboardPaste, Zap, Briefcase, Users } from 'lucide-react';
 import { AutoApplyPanel } from './components/AutoApplyPanel';
 import { CompanyContacts } from './components/CompanyContacts';
+import { PrepareApplicationQueue } from './components/PrepareApplicationQueue';
 import { getApplicationTab, sendToApplicationTab } from './utils/applicationTab.js';
 import { companyCaptureMode, companyCaptureUrl } from './utils/companyCapture.js';
 
@@ -147,6 +148,7 @@ const Popup = ({ launchError, currentUrl }) => {
   };
 
   const params = new URLSearchParams(location.hash.slice(1));
+  if (params.get('mode') === 'application-queue') return <PrepareApplicationQueue openSettings={openSettings} />;
   if (params.get('mode') === companyCaptureMode) {
     return <CompanyContacts token={token} backendUrl={backendUrl} openSettings={openSettings}
       initialDomain={params.get('website') || ''} />;

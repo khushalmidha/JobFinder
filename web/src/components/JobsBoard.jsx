@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
+import ApplicationQueuePanel from './ApplicationQueuePanel';
 
 const control = 'rounded-lg border border-zinc-700 px-3 py-2 text-sm hover:border-yellow-400 disabled:opacity-50';
-const tabs = { matching: 'Matches', saved: 'Saved links', applied: 'Applied', notifications: 'Notifications' };
+const tabs = { matching: 'Matches', saved: 'Saved links', queue: 'Application queue', applied: 'Applied', notifications: 'Notifications' };
 const blankLink = {applyUrl:'',title:'',company:'',originalPostUrl:''};
 const roleLabels = { software:'Software engineering', ai_ml:'AI / ML', quant:'Quant development', product:'Product' };
 const jobFilters = {
@@ -32,7 +33,9 @@ export default function JobsBoard() {
   const [linkDraft,setLinkDraft] = useState(blankLink);
   const [linkStatus,setLinkStatus] = useState('');
   const [linkError,setLinkError] = useState('');
+  const [queueMessage,setQueueMessage] = useState('');
   useEffect(()=>{
+    if(tab==='queue')return;
     let live=true;
     const refresh = async () => {
       try {
@@ -69,6 +72,27 @@ export default function JobsBoard() {
       await api.post('/career-watch/notifications/'+notice._id+'/read',{});
       setNotices(previous=>previous.map(row=>row._id===notice._id?{...row,readAt:new Date()}:row));
     } catch { setError('Could not mark notification read.'); }
+  }
+  async function queueApplication(job) {
+    setBusy(true);
+    setError('');
+    try {
+      const {data:result}=await api.post('/career-watch/application-queue/'+job._id,{});
+      setData(previous=>({...previous,jobs:previous.jobs.map(row=>row._id===job._id?
+        {...row,applicationQueue:{...row.applicationQueue,state:result.state}}:row)}));
+    } catch (err) {setError(err.response?.data?.error||'Could not queue this application.');}
+    finally {setBusy(false);}
+  }
+  const queueableMatches=tab==='matching'?data.jobs.filter(job=>job.profileMatch&&!job.applicationQueue?.state):[];
+  async function queueMatchingPage() {
+    setBusy(true);
+    setError('');
+    try {
+      const {data:result}=await api.post('/career-watch/application-queue/matches',{ids:queueableMatches.map(job=>job._id)});
+      setQueueMessage(`${result.queued} matching jobs added to Application queue.`);
+      setChange(value=>value+1);
+    } catch (err) {setError(err.response?.data?.error||'Could not queue these jobs.');}
+    finally {setBusy(false);}
   }
   async function addJobLink(event) {
     event.preventDefault();
@@ -117,6 +141,7 @@ export default function JobsBoard() {
       <button type="submit" disabled={busy} className={control}>{busy?'Saving…':'Save job link'}</button>
     </form>}
     {linkStatus && <p role="status" className="text-sm text-zinc-300">{linkStatus}</p>}
+    {queueMessage&&<p role="status" className="text-sm text-zinc-300">{queueMessage}</p>}
     <div role="tablist" aria-label="Job sections" className="flex flex-wrap gap-2">
       {Object.entries(tabs).map(([key,label])=><button key={key} type="button" role="tab" id={'job-tab-'+key}
         aria-controls="job-view" aria-selected={tab===key} onClick={()=>{setTab(key);setPage(1);}}
@@ -126,7 +151,8 @@ export default function JobsBoard() {
     </div>
     {error&&<p role="alert" className="rounded-lg border border-red-800 p-3 text-sm text-red-300">{error}</p>}
     <section id="job-view" role="tabpanel" aria-labelledby={'job-tab-'+tab} className="space-y-3">
-      {tab==='notifications' ? <>
+      {tab==='queue' ? <ApplicationQueuePanel revision={change} onMarkApplied={job=>classifyApplication(job,true)} /> :
+      tab==='notifications' ? <>
         {!notices.length&&<p className="rounded-xl border border-zinc-800 p-5 text-sm text-zinc-400">No new matching jobs yet.</p>}
         {notices.map(notice=><article key={notice._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800 p-4">
           <div><h2 className="font-medium">{notice.title}</h2><p className="text-sm text-zinc-400">{notice.company} · {date(notice.createdAt)}</p></div>
@@ -146,6 +172,9 @@ export default function JobsBoard() {
             </select>
           </div>)}
         </div>}
+        {!!queueableMatches.length&&<button type="button" className={control} disabled={busy||loading} onClick={queueMatchingPage}>
+          Queue {queueableMatches.length} matches on this page
+        </button>}
         {loading&&<p role="status" className="p-4 text-sm text-zinc-400">Loading jobs…</p>}
         {!loading&&!data.jobs.length&&!error&&<p className="rounded-xl border border-zinc-800 p-5 text-sm text-zinc-400">
           {tab==='applied'?'Jobs you mark as applied appear here.':tab==='saved'?'Save a Google Form or company Apply link to keep it here.':'No open roles with explicit 2027 eligibility match yet. New matches appear after a scan.'}
@@ -174,6 +203,8 @@ export default function JobsBoard() {
             <div className="mt-4 flex flex-wrap gap-2">
               {href&&<a className="rounded-lg bg-yellow-400 px-3 py-2 text-sm font-semibold text-zinc-950 hover:bg-yellow-300" href={href} target="_blank" rel="noreferrer">Open application</a>}
               {original&&<a className={control} href={original} target="_blank" rel="noreferrer">Original post</a>}
+              {!job.appliedAt&&!job.closedAt&&<button type="button" className={control} disabled={busy||Boolean(job.applicationQueue?.state)}
+                onClick={()=>queueApplication(job)}>{job.applicationQueue?.state?'In application queue':'Queue for Smart Apply'}</button>}
               <button type="button" className={control} disabled={busy||Boolean(job.closedAt&&!job.appliedAt)} onClick={()=>classifyApplication(job,!job.appliedAt)}>{job.appliedAt?'Undo applied':'Mark applied'}</button>
               {job.company&&<Link className={control} to="/" state={{employer:job.company,jobUrl:href,role:job.title}}>Find contacts for this opening</Link>}
             </div>

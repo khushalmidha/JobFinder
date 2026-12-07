@@ -2,6 +2,7 @@ const express=require('express'),mongoose=require('mongoose');
 const router=express.Router();router.use(require('../middleware/auth'));
 const Config=require('../models/CareerWatchConfig'),Task=require('../models/CareerWatchTask'),Job=require('../models/CareerWatchJob'),Notification=require('../models/CareerWatchNotification');
 const service=require('../services/careerWatchService');
+const applicationQueue=require('../services/applicationQueue');
 const wrap=fn=>async(req,res)=>{try{await fn(req,res);}catch(error){res.status(400).json({error:error.message});}};
 router.get('/status',wrap(async(req,res)=>{
  const userId=req.user._id;const [config,total,due,running,failed,unmapped,jobs,notifications,unread,next]=await Promise.all([Config.findOne({userId}).lean(),Task.countDocuments({userId}),Task.countDocuments({userId,nextScanAt:{$lte:new Date()},portalStatus:{$ne:'needs_portal_mapping'}}),Task.countDocuments({userId,state:'running'}),Task.countDocuments({userId,state:'failed'}),Task.countDocuments({userId,portalStatus:'needs_portal_mapping'}),Job.countDocuments({userId}),Notification.countDocuments({userId}),Notification.countDocuments({userId,readAt:{$exists:false}}),Task.findOne({userId,portalStatus:{$ne:'needs_portal_mapping'}}).sort({nextScanAt:1}).select('nextScanAt').lean()]);
@@ -60,6 +61,30 @@ router.post('/jobs/links',wrap(async(req,res)=>{
  const result=await require('../services/savedApplicationLinks').saveApplicationLink(req.user._id,req.body||{});
  res.status(result.alreadySaved?200:201).json(result);
 }));
+router.get('/application-queue',wrap(async(req,res)=>{
+ const page=Math.max(1,Math.min(10000,parseInt(req.query.page)||1));
+ res.json(await applicationQueue.list(req.user._id,page));
+}));
+router.post('/application-queue/import',wrap(async(req,res)=>res.json(await applicationQueue.importSharedLinks(req.user._id,req.body?.links))));
+router.post('/application-queue/claim',wrap(async(req,res)=>res.json({job:await applicationQueue.claim(req.user._id)})));
+router.post('/application-queue/matches',wrap(async(req,res)=>{
+ const ids=req.body?.ids;
+ if(!Array.isArray(ids)||!ids.length||ids.length>50||ids.some(id=>typeof id!=='string'||!mongoose.isValidObjectId(id)))
+   throw Error('Choose up to 50 matching jobs');
+ res.json(await applicationQueue.enqueueMatches(req.user._id,ids));
+}));
+router.post('/application-queue/:id',wrap(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id)||req.body?.retry!==undefined&&typeof req.body.retry!=='boolean')throw Error('Choose a valid application');
+ const result=await applicationQueue.enqueue(req.user._id,req.params.id,req.body?.retry===true);
+ if(!result)return res.status(404).json({error:'Application unavailable'});
+ res.json(result);
+}));
+router.post('/application-queue/:id/result',wrap(async(req,res)=>{
+ if(!mongoose.isValidObjectId(req.params.id))throw Error('Choose a valid application');
+ if(!await applicationQueue.finish(req.user._id,req.params.id,req.body||{}))
+   return res.status(409).json({error:'Preparation attempt expired or changed'});
+ res.json({saved:true});
+}));
 router.get('/jobs',wrap(async(req,res)=>{
  const userId=req.user._id,filter={userId,...activeIndiaJobs(new Date())};if(req.query.eligibility){if(!['eligible','needs_review','excluded'].includes(req.query.eligibility))throw Error('Unknown eligibility filter');filter.eligibility=req.query.eligibility;}
  if(req.query.view==='matching') Object.assign(filter,{profileMatch:true,appliedAt:null});
@@ -83,7 +108,7 @@ router.get('/jobs',wrap(async(req,res)=>{
  }
  const page=Math.max(1,Math.min(10000,parseInt(req.query.page)||1)),limit=50;
  const sort=req.query.view==='saved'?{manualSavedAt:-1,_id:-1}:{locationPriority:-1,firstSeenAt:-1};
- const [jobs,total]=await Promise.all([Job.find(filter).select('-contactResearch').sort(sort).skip((page-1)*limit).limit(limit).lean(),Job.countDocuments(filter)]);
+ const [jobs,total]=await Promise.all([Job.find(filter).select('-contactResearch -applicationQueue.attemptId -applicationQueue.leaseUntil').sort(sort).skip((page-1)*limit).limit(limit).lean(),Job.countDocuments(filter)]);
  res.json({jobs:jobs.map(j=>({...j,eligibilityStatus:j.eligibility,reason:j.eligibilityReason,discoveredAt:j.firstSeenAt,postingStatus:j.validThrough ? (j.validThrough <= new Date() ? 'expired' : 'published_deadline_active') : 'last_observed'})),total,page,limit});
 }));
 router.put('/jobs/:id/applied',wrap(async(req,res)=>{

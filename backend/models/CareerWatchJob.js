@@ -3,6 +3,17 @@ const schema=new mongoose.Schema({userId:{type:mongoose.Schema.Types.ObjectId,re
 schema.add({
   manualSavedAt: Date,
   manualSourceUrl: String,
+  manualSourceKind: String,
+  applicationQueue: {
+    state: { type: String, enum: ['queued', 'preparing', 'ready', 'manual_needed'] },
+    queuedAt: Date,
+    attemptId: String,
+    leaseUntil: Date,
+    lastAttemptAt: Date,
+    reason: String,
+    filledCount: Number,
+    reviewCount: Number
+  },
   team: String,
   contactResearch: {
     fingerprint: String,
@@ -12,6 +23,7 @@ schema.add({
   }
 });
 schema.index({userId:1,'contactResearch.pendingAt':1,'contactResearch.taskId':1});
+schema.index({userId:1,'applicationQueue.state':1,'applicationQueue.queuedAt':1});
 schema.index({userId:1,url:1},{unique:true});schema.index({userId:1,eligibility:1,firstSeenAt:-1});
 schema.index({userId:1,requisitionKey:1},{unique:true,partialFilterExpression:{requisitionKey:{$type:'string'}}});
 module.exports=mongoose.model('CareerWatchJob',schema);
