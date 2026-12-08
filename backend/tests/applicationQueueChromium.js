@@ -126,7 +126,18 @@ test('Workday sign-in pauses safely and an extension reload preserves the open f
   await form.goto(url);
   const openPanel=worker=>worker.evaluate(async url=>{
    const [tab]=await chrome.tabs.query({url});
-   return chrome.tabs.sendMessage(tab.id,{action:'JF_SHOW_PANEL',start:true},{frameId:0});
+   for(let attempt=0;attempt<40;attempt++){
+    try {
+     return await chrome.tabs.sendMessage(tab.id,{action:'JF_SHOW_PANEL',start:true},{frameId:0});
+    } catch(error) {
+     if(!/Receiving end does not exist/.test(error.message))throw error;
+     if(attempt===0)await chrome.scripting.executeScript({
+      target:{tabId:tab.id,frameIds:[0]},files:chrome.runtime.getManifest().content_scripts[0].js
+     });
+     await new Promise(resolve=>setTimeout(resolve,125));
+    }
+   }
+   throw Error('Workday fixture content script never became ready');
   },url);
   assert.equal((await openPanel(worker)).result.reason,'sign_in_required');
   await form.getByText('Smart Apply · Sign in to Workday',{exact:true}).waitFor();
