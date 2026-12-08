@@ -72,10 +72,42 @@ export function resumeBulletDraft(context, profile) {
   } : null;
 }
 
+function careerPreferenceDraft(profile) {
+  const preferences = profile.preferences || {};
+  const roles = Array.isArray(preferences.roles) ? preferences.roles.map(clean).filter(Boolean).slice(0, 4) : [];
+  const tracks = Array.isArray(preferences.tracks) ? preferences.tracks.map(clean).filter(Boolean).slice(0, 4) : [];
+  if (!roles.length && !tracks.length) return null;
+  const focus = roles.length ? sentence('I am looking for ' + roles.join(' or ') + ' opportunities') : '';
+  const interests = tracks.length ? sentence('I am particularly interested in ' + tracks.join(', ')) : '';
+  const avoid = clean(preferences.roles_to_avoid);
+  return { answer: [focus, interests, avoid ? sentence('I would prefer to avoid ' + avoid) : 'My priority is hands-on work in those areas.'].filter(Boolean).join(' '),
+    sources: ['Reviewed career preferences'] };
+}
+
+function projectReflectionDraft(profile) {
+  const examples = (profile.projects || []).flatMap(project => {
+    const name=clean(project.name), detail=clean(project.one_line || project.bullets?.[0]);
+    return name && detail && detail.length <= 500 ? [{project,name,detail}] : [];
+  });
+  const example=examples.find(({project})=>clean(project.contribution)) || examples[0];
+  if (!example) return null;
+  const {project,name,detail}=example;
+  const purpose=clean(project.purpose);
+  const contribution=clean(project.contribution);
+  const details=[`One project I am proud of working on is ${name}.`,sentence(detail)];
+  if (purpose) details.push(sentence('The goal was ' + purpose));
+  if (contribution) details.push(sentence('My contribution was ' + contribution));
+  return {answer:details.join(' '),sources:[`${name} on reviewed resume`]};
+}
+
 export function resumeAnswerDraft(context, profile) {
   const { labelText, descriptionText } = context;
   const question = clean(labelText).toLowerCase();
   if (context.inputType === 'textarea') {
+    if (/\b(?:what (?:are you|do you) look(?:ing)? for|what (?:do you|would you like to) want)\b.*\b(?:next|new|future)\b.*\b(?:role|job|position)\b/.test(question))
+      return careerPreferenceDraft(profile);
+    if (/\bprojects?\b.*\bproud\b|\bproud\b.*\bprojects?\b/.test(question) &&
+        /\b(?:describe|tell|share|worked on|built)\b/.test(question)) return projectReflectionDraft(profile);
     const featured = featuredWorkDraft(context, profile, question);
     if (featured) return featured;
   }

@@ -10,6 +10,20 @@ import { draftFacts, draftQuestion, draftSettingsKey } from '../utils/fieldDraft
 import { memoryIdentity } from '../utils/submissionMemory.js';
 import { trackSubmissionLearning } from './submissionLearning.js';
 
+const runtimeAvailable = () => Boolean(globalThis.chrome?.runtime?.id && globalThis.chrome?.storage?.local?.get);
+const reconnectMessage = 'Click the JobFinder toolbar icon to reconnect Smart Apply on this tab. Your form can stay open.';
+const signInMessage = 'Sign in to Workday, then continue to the application questions and run Smart Apply again.';
+const authActions = new Set(['JF_PREVIEW','JF_READ_FORM_DETAILS','JF_RESUME_TARGET','JF_ATTACH_RESUME','JF_READ_CHOICES']);
+
+function workdaySignIn() {
+  if (!/(?:^|\.)(?:myworkdayjobs\.com|myworkdaysite\.com)$/i.test(location.hostname)) return false;
+  return [...document.querySelectorAll(
+    'h1,h2,h3,[role="heading"],[data-automation-id="signInContent"],[data-automation-id="createAccountContent"],input[type="password"]'
+  )].some(element => element.checkVisibility() &&
+    (element.matches('input[type="password"],[data-automation-id="signInContent"],[data-automation-id="createAccountContent"]') ||
+     /^(?:sign\s*in(?:\s+to\s+workday)?|create (?:an? )?account|reset (?:your )?password|forgot (?:your )?password)\s*$/i.test(element.textContent.trim())));
+}
+
 const version = chrome.runtime.getManifest().version;
 if (window.__JOBFINDER_INJECTED__ !== version) {
   window.__JOBFINDER_INJECTED__ = version;
@@ -45,6 +59,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
   document.addEventListener('change', learnChange, true);
   const status = () => ({ success: true, running: fillBusy, result: latestRun, progress });
   function showProgress(current) {
+    if (!runtimeAvailable()) { stopRequested = true; session.stop(); showDisconnected(); return; }
     progress = current;
     const checked = current?.total ? `${current.checked} of ${current.total} fields checked` : 'Scanning this form…';
     const label = current?.label?.trim().slice(0, 85);
@@ -66,14 +81,27 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
     },
     () => { stopRequested = true; session.stop(); },
     async () => {
+      if (!runtimeAvailable()) { showDisconnected(); return; }
       try {
         if ((await chrome.runtime.sendMessage({ action: 'JF_OPEN_TOOLS' }))?.success) return;
       } catch { /* Surface an actionable error in the form. */ }
-      notice.feedback('Could not open profile tools. Reload the tab and try again.');
+      if (!runtimeAvailable()) showDisconnected();
+      else notice.feedback('Could not open profile tools. Try opening Smart Apply from the toolbar.');
     },
-    () => learning.remember()
+    () => { if (runtimeAvailable()) learning.remember(); else showDisconnected(); }
   );
   const learning = trackSubmissionLearning({ isFilling: () => fillBusy, feedback: message => notice.feedback(message) });
+  function showDisconnected() {
+    notice.feedback('');
+    notice.show({title:'Smart Apply · Reconnect',phase:'disconnected',text:reconnectMessage,fresh:true});
+  }
+  function showSignIn() {
+    latestRun={success:false,reason:'sign_in_required',error:signInMessage};
+    runUrl=location.href;
+    notice.feedback('');
+    notice.show({title:'Smart Apply · Sign in to Workday',phase:'sign-in',text:signInMessage,nextAction:'check',fresh:true});
+    return latestRun;
+  }
   async function loadAnswers(data, url) {
     const response = await chrome.runtime.sendMessage({
       action: 'JF_LOAD_ANSWERS', url, profileVersion: data.candidateProfileVersion
@@ -84,6 +112,16 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
   function startFill(detached, respond, preparation = false, profileBinding = null) {
     if (fillBusy) {
       respond(detached ? status() : { success: false, error: 'Fill already running.' });
+      return false;
+    }
+    if (!runtimeAvailable()) {
+      showDisconnected();
+      respond({success:false,error:reconnectMessage});
+      return false;
+    }
+    if (workdaySignIn()) {
+      const result=showSignIn();
+      respond(detached?status():result);
       return false;
     }
     fillBusy = true;
@@ -113,7 +151,9 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
         if (start) {
           session.profileVersion = data.candidateProfileVersion;
           let report = await session.fillStep(data.profile, showProgress);
-          if (!preparation && preferences[draftSettingsKey]?.enabled && !stopRequested && location.href === url) {
+          const draftSettings=preferences[draftSettingsKey];
+          if ((draftSettings?.enabled || draftSettings?.antigravity) && (!preparation || draftSettings.background) &&
+              !stopRequested && location.href === url) {
             const targets = session.rows.filter(row => row.action === 'needs_review' &&
               ['WRITTEN_ANSWER', 'UNKNOWN_REQUIRED', 'UNMATCHED_OPTIONAL'].includes(row.decision.type))
               .flatMap(row => {
@@ -125,7 +165,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
               notice.feedback('Drafting remaining professional questions…');
               let result;
               try {
-                result = await chrome.runtime.sendMessage({ action: 'JF_DRAFT_FIELDS', questions: targets.map(target => target.question), facts });
+                result = await chrome.runtime.sendMessage({ action: 'JF_DRAFT_FIELDS', background: preparation, questions: targets.map(target => target.question), facts });
               } catch { result = { errors: ['AI drafts unavailable'] }; }
               if (stopRequested || location.href !== url) return session.report();
               for (const draft of result?.answers || []) {
@@ -138,6 +178,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
               }
               const message = result?.errors?.join(' · ');
               report.aiStatus = session.generated.size ? 'AI drafts inserted for review.' : message || 'AI found no grounded drafts.';
+              if (session.generated.size && message && report.needsReviewCount) report.aiStatus += ' ' + message;
             }
           }
           if (data.defaultResume && !stopRequested && location.href === url) {
@@ -161,7 +202,10 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
       latestRun = result;
       fillBusy = false;
       progress = null;
-      if (result.success) {
+      if (!runtimeAvailable() || /extension context invalidated/i.test(result.error || '')) {
+        latestRun={success:false,error:reconnectMessage};
+        showDisconnected();
+      } else if (result.success) {
         if (result.resumeStatus || result.aiStatus) notice.feedback([result.resumeStatus, result.aiStatus].filter(Boolean).join(' · '));
         const preserved = result.fields.filter(row => row.action === 'preserve' && row.outcome !== 'filled').length;
         const counts = `${result.filledCount} filled · ${preserved} already entered · ${result.needsReviewCount} to review`;
@@ -178,7 +222,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
       } else {
         notice.show({ title: 'Smart Apply · Could not fill', phase: 'error', text: result.error, nextAction: 'fill' });
       }
-      if (!detached) respond(result);
+      if (!detached) respond(latestRun);
     };
     void run().then(
       result => finish({ success: true, ...result }),
@@ -189,9 +233,18 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
   }
   chrome.runtime.onMessage.addListener((request, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return false;
+    if (authActions.has(request.action) && workdaySignIn()) {
+      respond(showSignIn());
+      return false;
+    }
     if (request.action === 'JF_SHOW_PANEL') {
+      if (!fillBusy && workdaySignIn()) {
+        showSignIn();
+        respond(status());
+        return false;
+      }
       learning.arm();
-      if (!fillBusy && (!latestRun || runUrl !== location.href)) {
+      if (!fillBusy && (!latestRun || latestRun.reason === 'sign_in_required' || runUrl !== location.href)) {
         latestRun = null;
         notice.feedback('');
         notice.show({ title: 'Smart Apply · Ready', phase: 'ready', text: 'Fill this step using your reviewed profile.', nextAction: 'fill' });

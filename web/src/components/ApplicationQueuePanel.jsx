@@ -5,7 +5,7 @@ import { extractSharedApplicationLinks } from '../services/sharedApplicationLink
 const button='rounded-lg border border-zinc-700 px-3 py-2 text-sm disabled:opacity-50';
 const input='w-full min-w-0 rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm';
 const states={queued:'Waiting for Smart Apply',preparing:'Preparing in browser',ready:'Ready to review',manual_needed:'Manual attention needed'};
-const reasons={review_fields:'Review unanswered fields on the form.',no_fields:'Smart Apply found no supported fields on this page.',
+const reasons={sign_in_required:'Sign in to Workday in the application tab, then run Smart Apply on the form.',review_fields:'Review unanswered fields on the form.',no_fields:'Smart Apply found no supported fields on this page.',
   opening_closed:'The job source reports this opening closed.',different_destination:'The site redirected to another page or sign-in.',
   unsupported_host:'Open this site manually.',tab_closed:'The browser tab closed.',browser_timeout:'Preparation was interrupted or timed out.',
   could_not_fill:'Smart Apply could not confirm the fill.'};

@@ -5,7 +5,7 @@ const { saveApplicationLink, normalizeApplicationLink } = require('./savedApplic
 
 const leaseMs = 180000;
 const allowedReasons = new Set(['review_fields', 'no_fields', 'profile_required', 'different_destination', 'unsupported_host',
-  'tab_closed', 'browser_timeout', 'could_not_fill']);
+  'tab_closed', 'browser_timeout', 'could_not_fill', 'sign_in_required']);
 const active = now => ({closedAt:null,$or:[{validThrough:null},{validThrough:{$gt:now}}]});
 
 function sharedJobLink(value) {

@@ -69,6 +69,7 @@ async function prepare(job, profileBinding) {
   if (!expectedPage(url,tab.url)) return keep('different_destination');
   const preparedUrl = tab.url;
   const started = await sendToApplicationTab(tab,{action:'JF_START_FILL',queuePreparation:true,expectedUrl:preparedUrl,profileBinding});
+  if (started?.result?.reason === 'sign_in_required') return keep('sign_in_required');
   if (!started?.success || !started.running) return keep('could_not_fill');
   while (Date.now() < stopAt) {
     await pause();

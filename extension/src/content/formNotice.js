@@ -11,7 +11,7 @@ export function createFormNotice(onFill, onReview, onStop, onTools, onRemember) 
     strong { display: block; font-size: 14px; }
     [data-phase="running"] strong { color: #fde047; }
     [data-phase="done"] strong { color: #86efac; }
-    [data-phase="review"] strong, [data-phase="error"] strong { color: #fde68a; }
+    [data-phase="review"] strong, [data-phase="error"] strong, [data-phase="sign-in"] strong, [data-phase="disconnected"] strong { color: #fde68a; }
     progress { width: 100%; height: 7px; display: block; margin-bottom: 10px; accent-color: #facc15; }
     [hidden] { display: none !important; }
     p { margin: 5px 0 10px; color: #e4e4e7; line-height: 1.4; }
@@ -77,10 +77,11 @@ export function createFormNotice(onFill, onReview, onStop, onTools, onRemember) 
       } else {
         meter.removeAttribute('value');
       }
+      controls.hidden = phase === 'disconnected';
       action.hidden = !nextAction && phase !== 'running';
-      again.hidden = phase === 'running' || nextAction === 'fill';
-      remember.hidden = phase === 'running';
-      action.textContent = phase === 'running' ? 'Stop' : nextAction === 'review' ? 'Go to first field' : 'Fill this form';
+      again.hidden = phase === 'running' || phase === 'sign-in' || nextAction === 'fill';
+      remember.hidden = phase === 'running' || phase === 'sign-in';
+      action.textContent = phase === 'running' ? 'Stop' : nextAction === 'review' ? 'Go to first field' : nextAction === 'check' ? 'Check this step' : 'Fill this form';
       action.onclick = event => {
         if (!event.isTrusted) return;
         if (phase === 'running') onStop();
