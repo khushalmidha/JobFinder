@@ -91,3 +91,81 @@ test('alarm prepares a queued page in the background without a click and retains
   await new Promise(resolve=>server.close(resolve));
  }
 });
+
+test('Workday sign-in pauses safely and an extension reload preserves the open form', {timeout:90000},async()=>{
+ const url='https://fixture.myworkdayjobs.com/en-US/careers/job/Intern/apply';
+ const extension=path.resolve(__dirname,'../../extension/dist');
+ const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,args:[
+  '--disable-extensions-except='+extension,'--load-extension='+extension,
+  '--host-resolver-rules=MAP fixture.myworkdayjobs.com ~NOTFOUND'
+ ]});
+ try {
+  let attempts=0;
+  await context.route('**/*',route=>{
+   if(route.request().url()===url)return route.fulfill({contentType:'text/html',body:`<!doctype html>
+    <title>Workday applicant fixture</title><h1>Intern</h1>
+    <div id="step"><h2>Sign In</h2><form action="/auth">
+     <label>Email <input id="email" type="email"></label>
+     <label>Password <input id="password" type="password"></label>
+     <button type="submit">Sign In</button></form></div>
+    <script>
+      window.continueFixture=()=>document.querySelector('#step').innerHTML=
+       '<h2>My Information</h2><label>First name <input id="name"></label>' +
+       '<label>Entered by applicant <input id="existing" value="Keep my text"></label>';
+    </script>`});
+   if(route.request().url().endsWith('/auth'))attempts++;
+   return /^chrome(?:-extension)?:/.test(route.request().url())?route.continue():route.abort();
+  });
+  const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
+  const id=new URL(worker.url()).hostname;
+  await worker.evaluate(()=>chrome.storage.local.set({
+   candidateProfileReviewed:true,candidateProfileVersion:1,
+   candidateProfile:{firstName:'Synthetic',email:'fixture@example.org'}
+  }));
+  const form=await context.newPage();
+  await form.goto(url);
+  const openPanel=worker=>worker.evaluate(async url=>{
+   const [tab]=await chrome.tabs.query({url});
+   return chrome.tabs.sendMessage(tab.id,{action:'JF_SHOW_PANEL',start:true},{frameId:0});
+  },url);
+  assert.equal((await openPanel(worker)).result.reason,'sign_in_required');
+  await form.getByText('Smart Apply · Sign in to Workday',{exact:true}).waitFor();
+  assert.equal(await form.locator('#email').inputValue(),'');
+  assert.equal(await form.locator('#password').inputValue(),'');
+  await form.evaluate(()=>window.continueFixture());
+  await form.getByRole('button',{name:'Check this step'}).click();
+  await form.waitForFunction(()=>document.querySelector('#name').value==='Synthetic');
+  await form.getByRole('button',{name:'Fill again'}).waitFor();
+  const tabId=await worker.evaluate(async url=>(await chrome.tabs.query({url}))[0].id,url);
+  const manager=await context.newPage();
+  await manager.goto('chrome://extensions');
+  const developerMode=manager.locator('#devMode');
+  if(await developerMode.getAttribute('aria-pressed')!=='true')await developerMode.click();
+  const item=manager.locator('extensions-item').filter({hasText:'JobFinder Application Assistant'});
+  await item.getByRole('button',{name:/reload/i}).click();
+  const reconnect=form.getByText('Smart Apply · Reconnect',{exact:true});
+  for(let attempt=0;attempt<5&&!await reconnect.isVisible();attempt++){
+   await form.getByRole('button',{name:'Fill again'}).click();
+   await reconnect.waitFor({timeout:1500}).catch(()=>{});
+  }
+  await reconnect.waitFor({timeout:3000});
+  assert.equal(await form.locator('#existing').inputValue(),'Keep my text');
+  const panel=await context.newPage();
+  const panelUrl='chrome-extension://'+id+'/index.html#'+new URLSearchParams({tab:String(tabId),origin:new URL(url).origin});
+  for(let attempt=0;;attempt++){
+   try {await panel.goto(panelUrl);break;}
+   catch(error){
+    if(attempt===9||!/ERR_BLOCKED_BY_CLIENT/.test(error.message))throw error;
+    await new Promise(resolve=>setTimeout(resolve,500));
+   }
+  }
+  await form.locator('#name').fill('');
+  await panel.getByRole('button',{name:'Fill this step',exact:true}).click();
+  await form.waitForFunction(()=>document.querySelector('#name').value==='Synthetic');
+  assert.equal(await form.locator('[data-jobfinder-ui]').count(),1);
+  assert.equal(await form.locator('#existing').inputValue(),'Keep my text');
+  assert.equal(attempts,0);
+ } finally {
+  await context.close();
+ }
+});
