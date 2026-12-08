@@ -43,15 +43,27 @@ function nearbyUnboundLabel(element) {
 const popupOptions = '[role="option"], [role="menuitem"], [role="menuitemradio"]';
 function popupKind(element) {
   const kind = element.getAttribute('aria-haspopup');
-  return kind === 'listbox' || kind === 'menu' ? kind : '';
+  return kind === 'listbox' || kind === 'menu' ? kind : element.matches('button[data-automation-id="selectWidget"]') ? 'listbox' : '';
 }
 function controlledPopup(element) {
-  const id = element.getAttribute('aria-controls') || element.getAttribute('aria-owns');
-  if (id && !/\s/.test(id)) return element.getRootNode().getElementById?.(id) || element.ownerDocument.getElementById(id);
-  if (popupKind(element) !== 'menu' || !element.id || element.getAttribute('aria-expanded') !== 'true') return null;
-  const menus = [...element.getRootNode().querySelectorAll('[role="menu"][aria-labelledby]')]
-    .filter(menu => menu.getAttribute('aria-labelledby') === element.id && rendered(menu));
-  return menus.length === 1 ? menus[0] : null;
+  const root = element.getRootNode();
+  const ids = (element.getAttribute('aria-controls') || element.getAttribute('aria-owns') || '').trim().split(/\s+/).filter(Boolean);
+  const linked = [...new Set(ids.map(id => root.getElementById?.(id) || element.ownerDocument.getElementById(id)).filter(Boolean))];
+  if (linked.length === 1) return linked[0];
+  if (linked.length > 1) {
+    const popups = linked.filter(node => node.matches('[role="listbox"], [role="menu"]') && rendered(node));
+    return popups.length === 1 ? popups[0] : null;
+  }
+  const kind = popupKind(element) || (element.matches('[role="combobox"]') ? 'listbox' : '');
+  if (!kind || element.getAttribute('aria-expanded') !== 'true') return null;
+  const named = element.id ? [...root.querySelectorAll(`[role="${kind}"][aria-labelledby]`)]
+    .filter(popup => popup.getAttribute('aria-labelledby').split(/\s+/).includes(element.id) && rendered(popup)) : [];
+  if (named.length) return named.length === 1 ? named[0] : null;
+  const field = element.closest('[data-automation-id^="formField"]');
+  if (!field || !element.matches('button[data-automation-id="selectWidget"]') ||
+      field.querySelectorAll('button[data-automation-id="selectWidget"]').length !== 1) return null;
+  const local = [...field.querySelectorAll('[role="listbox"]')].filter(rendered);
+  return local.length === 1 ? local[0] : null;
 }
 function choiceLabel(option) {
   if (!option) return '';
@@ -65,12 +77,14 @@ export function extractQuestionContext(element) {
   const doc = element.ownerDocument;
   const get = id => root.getElementById?.(id) || doc.getElementById(id);
   const refs = attr => (element.getAttribute(attr) || '').split(/\s+/).filter(Boolean).map(id => get(id))
-    .filter(reference => reference && reference !== element).map(questionText).join(' ');
+    .filter(reference => reference && reference !== element && !element.contains(reference)).map(questionText).join(' ');
   const container = element.closest('[role="listitem"], .Qr7Oae, [data-automation-id^="formField"], .field, .form-group');
   const legend = element.closest('fieldset')?.querySelector('legend');
   const group = element.closest('[role="radiogroup"], [role="group"]');
   const groupLabel = group?.getAttribute('aria-label') || (group?.getAttribute('aria-labelledby') || '').split(/\s+/).map(id => questionText(get(id))).join(' ');
-  let labelText = refs('aria-labelledby') || element.getAttribute('aria-label') ||
+  const workdayLabel = element.matches('button[data-automation-id="selectWidget"]')
+    ? questionText(container?.querySelector('label')) : '';
+  let labelText = workdayLabel || refs('aria-labelledby') || element.getAttribute('aria-label') ||
     [...(element.labels || [])].map(questionText).join(' ') || questionText(element.closest('label')) ||
     questionText(container?.querySelector('[role="heading"], .M7eMe, label')) || questionText(legend) || groupLabel || nearbyUnboundLabel(element);
   const descriptionText = refs('aria-describedby') || text(container?.querySelector('.zHQkBf, [data-automation-id="helpText"]'));
@@ -180,7 +194,7 @@ export function classifyQuestion(context, profile = CANDIDATE_PROFILE) {
   profile = normalizeProfile(profile);
   const q = context.combined || '';
   // Safety/ambiguity precedes personal-data matching.
-  if (/terms|privacy|agree|consent|declar|certif|attest|signature|sign here|background check|acknowledge/i.test(q))
+  if (/terms|privacy|agree|consent|declar|certif|attest|signature|sign here|background check|acknowledge|conflicts? of interest/i.test(q))
     return review('LEGAL_CONSENT_OR_TERMS', 'Requires explicit applicant action.');
   if (context.inputType === 'password' || /captcha|verification code|\botp\b|password|security code|one[- ]time[- ]code/i.test(q))
     return review('VERIFICATION', 'Complete verification manually.');
@@ -189,6 +203,8 @@ export function classifyQuestion(context, profile = CANDIDATE_PROFILE) {
   // Sensitive/application-specific answers must be explicitly scoped to this form.
   if (remembered && (context.scope || (!['date-picker', 'date', 'checkbox'].includes(context.inputType) && !/salary|ctc|compensation|notice|availab|relocat|sponsor|visa|authoriz|citizen|nationality/i.test(q))))
     return { type: 'REMEMBERED_ANSWER', value: remembered.answer, verified: true, confidence: null, source: `answer_bank:${remembered.provenance}` };
+  if (/previous(?:ly)? (?:been )?(?:employed|employment|worked)|employed by .+ in the (?:last|past)|reason for leaving|employment status with/i.test(context.labelText || q))
+    return review('EMPLOYER_HISTORY', 'Choose the answer for this employer. You can approve and remember it for this field.');
   const linkKind = profileLinkField(context);
   if (linkKind) {
     const links = profile.links || {};
@@ -276,7 +292,7 @@ export function classifyQuestion(context, profile = CANDIDATE_PROFILE) {
   return review(context.isRequired ? 'UNKNOWN_REQUIRED' : 'UNMATCHED_OPTIONAL', 'No supported profile evidence for this question.');
 }
 
-const selector = 'input, textarea, select, [role="textbox"][contenteditable="true"], [role="textbox"][contenteditable="plaintext-only"], [role="combobox"], [aria-haspopup="listbox"], button[aria-haspopup="menu"], button[aria-haspopup="dialog"], [role="listbox"], [role="radiogroup"], [role="checkbox"]';
+const selector = 'input, textarea, select, [role="textbox"][contenteditable="true"], [role="textbox"][contenteditable="plaintext-only"], [role="combobox"], [aria-haspopup="listbox"], button[aria-haspopup="menu"], button[aria-haspopup="dialog"], button[data-automation-id="selectWidget"], [role="listbox"], [role="radiogroup"], [role="checkbox"]';
 function rendered(el) {
   for (let node=el;node?.nodeType===1;node=node.parentElement || node.getRootNode()?.host) {
     const style=node.ownerDocument.defaultView.getComputedStyle(node);
@@ -307,7 +323,7 @@ export function collectFields(root, visited = new Set(), { frames = true } = {})
   if (visited.has(root)) return [];
   visited.add(root);
   const controls = [...root.querySelectorAll(selector)];
-  const popups = new Set(controls.filter(el => el.matches('[role="combobox"], [aria-haspopup="listbox"]')).map(controlledPopup));
+  const popups = new Set(controls.filter(el => popupKind(el) || el.matches('[role="combobox"]')).map(controlledPopup));
   const fields = controls.filter(el => {
     const type = norm(el.getAttribute('type'));
     const popup = popupKind(el);
@@ -364,7 +380,7 @@ function currentValue(el) {
   if (['checkbox', 'radio'].includes(el.type) || role === 'checkbox') return (el.checked || el.getAttribute('aria-checked') === 'true') ? 'checked' : '';
   if (role === 'combobox' || role === 'listbox') {
     const explicit = el.getAttribute('aria-valuetext') || (el.tagName === 'INPUT' ? el.value : selectedPopupValue(el));
-    if (explicit) return explicit;
+    if (explicit && (el.tagName === 'INPUT' || !emptyDropdownPrompt(el, explicit))) return explicit;
     const displayed = questionText(el);
     // Match a known prompt or this field's label, never arbitrary Select-prefixed text.
     return displayed && !emptyDropdownPrompt(el, displayed) ? displayed : el.getAttribute('data-value') || el.value || '';

@@ -14,7 +14,7 @@ async function hashedKey(parts) {
   return submissionPrefix + Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-const excluded = /password|passcode|captcha|\botp\b|token|secret|salary|compensation|\bctc\b|visa|sponsor|authoriz|gender|disabil|veteran|ethnic|\brac[e]\b|citizen|nationality|date of birth|\bdob\b|passport|aadhaar|references?|referee|terms|consent|agreem|declar|certif|attest|signature|bank account|credit card|security code/i;
+const excluded = /password|passcode|captcha|\botp\b|token|secret|salary|compensation|\bctc\b|visa|sponsor|authoriz|gender|disabil|veteran|ethnic|\brac[e]\b|citizen|nationality|date of birth|\bdob\b|passport|aadhaar|references?|referee|terms|consent|agreem|declar|conflicts? of interest|certif|attest|signature|bank account|credit card|security code/i;
 const types = new Set(['text', 'textarea', 'email', 'tel', 'url', 'number', 'search', 'date', 'date-picker', 'checkbox', 'select', 'radio', 'radiogroup', 'combobox', 'listbox']);
 
 export function memoryIdentity(context) {
