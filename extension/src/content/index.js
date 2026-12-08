@@ -9,6 +9,7 @@ import { readApplicantFormDetails, readSmartApplyPreferences, rememberProfileLin
 import { draftFacts, draftQuestion, draftSettingsKey } from '../utils/fieldDraftProviders.js';
 import { memoryIdentity } from '../utils/submissionMemory.js';
 import { trackSubmissionLearning } from './submissionLearning.js';
+import { workdayHost, workdayApplication, workdayStep, waitForNextWorkdayStep } from './workdayStep.js';
 
 const runtimeAvailable = () => Boolean(globalThis.chrome?.runtime?.id && globalThis.chrome?.storage?.local?.get);
 const reconnectMessage = 'Click the JobFinder toolbar icon to reconnect Smart Apply on this tab. Your form can stay open.';
@@ -16,7 +17,7 @@ const signInMessage = 'Sign in to Workday, then continue to the application ques
 const authActions = new Set(['JF_PREVIEW','JF_READ_FORM_DETAILS','JF_RESUME_TARGET','JF_ATTACH_RESUME','JF_READ_CHOICES']);
 
 function workdaySignIn() {
-  if (!/(?:^|\.)(?:myworkdayjobs\.com|myworkdaysite\.com)$/i.test(location.hostname)) return false;
+  if (!workdayHost(location.hostname)) return false;
   return [...document.querySelectorAll(
     'h1,h2,h3,[role="heading"],[data-automation-id="signInContent"],[data-automation-id="createAccountContent"],input[type="password"]'
   )].some(element => element.checkVisibility() &&
@@ -39,6 +40,8 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
   let stopRequested = false;
   let latestRun = null;
   let runUrl = '';
+  let runStep = '';
+  let waitingForStep = false;
   let progress = null;
   let activeProfile = null;
   const editedLinks = new WeakSet();
@@ -78,6 +81,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
         (item.action === 'needs_review' || item.outcome === 'needs_review' || item.decision.type === 'REVIEW_DRAFT'));
       row?.element.scrollIntoView({ block: 'center' });
       row?.element.focus({ preventScroll: true });
+      if (row) notice.feedback(row.reason || row.decision.reason || 'Review this answer before continuing.');
     },
     () => { stopRequested = true; session.stop(); },
     async () => {
@@ -95,6 +99,23 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
     notice.feedback('');
     notice.show({title:'Smart Apply · Reconnect',phase:'disconnected',text:reconnectMessage,fresh:true});
   }
+  document.addEventListener('click', async event => {
+    const application=workdayApplication();
+    if (!application || !event.isTrusted || !runtimeAvailable() || fillBusy || waitingForStep ||
+        stopRequested || !notice.isOpen() || !latestRun?.success || !runStep) return;
+    const button=event.target.closest?.('button,input[type="submit"]');
+    const label=(button?.getAttribute('aria-label') || button?.value || button?.textContent || '').trim();
+    if (!/^(?:save (?:and|&) continue|next(?: step)?|continue)$/i.test(label)) return;
+    const previous=workdayStep();
+    const finished=latestRun;
+    const cancelled=()=>!runtimeAvailable() || fillBusy || stopRequested || !notice.isOpen() || latestRun!==finished;
+    waitingForStep=true;
+    try {
+      const next=await waitForNextWorkdayStep(previous,application,cancelled);
+      if (!next || cancelled() || /^(?:review|voluntary disclosures)$/i.test(next.marker) || workdaySignIn()) return;
+      startFill(true,()=>{},true);
+    } finally { waitingForStep=false; }
+  },true);
   function showSignIn() {
     latestRun={success:false,reason:'sign_in_required',error:signInMessage};
     runUrl=location.href;
@@ -130,6 +151,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
     const url = location.href;
     learning.arm();
     runUrl = url;
+    runStep = workdayApplication() ? workdayStep().signature : '';
     notice.feedback('');
     showProgress(null);
     const run = async () => {
@@ -244,7 +266,8 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
         return false;
       }
       learning.arm();
-      if (!fillBusy && (!latestRun || latestRun.reason === 'sign_in_required' || runUrl !== location.href)) {
+      const changedStep=workdayApplication() && runStep && runStep!==workdayStep().signature;
+      if (!fillBusy && (request.start || changedStep || !latestRun || latestRun.reason === 'sign_in_required' || runUrl !== location.href)) {
         latestRun = null;
         notice.feedback('');
         notice.show({ title: 'Smart Apply · Ready', phase: 'ready', text: 'Fill this step using your reviewed profile.', nextAction: 'fill' });

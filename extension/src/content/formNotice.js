@@ -62,6 +62,7 @@ export function createFormNotice(onFill, onReview, onStop, onTools, onRemember) 
   root.append(card);
   return {
     open() { if (!host.isConnected) document.body.append(host); },
+    isOpen() { return host.isConnected; },
     feedback(text) {
       feedback.textContent = text;
       feedback.hidden = !text;

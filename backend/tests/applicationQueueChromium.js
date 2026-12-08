@@ -180,3 +180,84 @@ test('Workday sign-in pauses safely and an extension reload preserves the open f
   await context.close();
  }
 });
+
+test('Workday fills the next manually opened step and leaves employer disclosures for review',{timeout:90000},async()=>{
+ const url='https://fixture.myworkdayjobs.com/en-US/careers/job/Intern/apply/applicationQuestions';
+ const extension=path.resolve(__dirname,'../../extension/dist');
+ const context=await chromium.launchPersistentContext('',{channel:'chromium',headless:true,args:[
+  '--disable-extensions-except='+extension,'--load-extension='+extension,
+  '--host-resolver-rules=MAP fixture.myworkdayjobs.com ~NOTFOUND'
+ ]});
+ try {
+  await context.route(url,route=>route.fulfill({contentType:'text/html',body:`<!doctype html>
+   <title>Workday multi-step fixture</title>
+   <div aria-current="step">My Information</div>
+   <main><label>First name <input id="first"></label></main>
+   <button type="button" id="next">Save and Continue</button>
+   <script>
+    window.advances=0;
+    const advance=document.querySelector('#next');
+    advance.onclick=()=>{
+     window.advances++;
+     document.querySelector('[aria-current]').textContent='Application Questions';
+     document.querySelector('main').innerHTML=\`
+      <div data-automation-id="formField-degree"><label>Degree</label>
+       <button type="button" id="degree" data-automation-id="selectWidget" aria-expanded="false" aria-valuetext="Select One">Select One</button>
+       <ul id="degrees" role="listbox" hidden><li id="btech" role="option">Bachelor of Technology</li><li role="option">Other</li></ul>
+      </div>
+      <label>Home city <input id="city"></label>
+      <label>Have you previously been employed by Rolls-Royce?
+       <select id="prior"><option value="">Select One</option><option>Yes</option><option>No</option></select>
+      </label>
+      <label>Do you have a conflict of interest?
+       <select id="conflict"><option value="">Select One</option><option>Yes</option><option>No</option></select>
+      </label>\`;
+     const degree=document.querySelector('#degree');
+     degree.onclick=()=>{
+      degree.setAttribute('aria-expanded','true');
+      document.querySelector('#degrees').hidden=false;
+     };
+     document.querySelector('#btech').onclick=()=>{
+      degree.textContent='Bachelor of Technology';
+      degree.setAttribute('aria-valuetext','Bachelor of Technology');
+      degree.setAttribute('aria-expanded','false');
+      document.querySelector('#degrees').hidden=true;
+     };
+    };
+   </script>`}));
+  const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
+  await worker.evaluate(()=>chrome.storage.local.set({
+   candidateProfileReviewed:true,candidateProfileVersion:1,
+   candidateProfile:{firstName:'Synthetic',email:'fixture@example.org',degree:'B.Tech',location:{city:'Pune'}}
+  }));
+  const page=await context.newPage();
+  await page.goto(url);
+  await worker.evaluate(async url=>{
+   const [tab]=await chrome.tabs.query({url});
+   await chrome.scripting.executeScript({
+    target:{tabId:tab.id,frameIds:[0]},files:chrome.runtime.getManifest().content_scripts[0].js
+   });
+   for(let attempt=0;attempt<40;attempt++){
+    try {return await chrome.tabs.sendMessage(tab.id,{action:'JF_SHOW_PANEL',start:true},{frameId:0});}
+    catch(error){
+     if(!/Receiving end does not exist/.test(error.message))throw error;
+     await new Promise(resolve=>setTimeout(resolve,125));
+    }
+   }
+   throw Error('Workday fixture content script never became ready');
+  },url);
+  await page.waitForFunction(()=>document.querySelector('#first').value==='Synthetic');
+  await page.getByText('Fill done',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Save and Continue'}).click();
+  await page.waitForFunction(()=>document.querySelector('#city')?.value==='Pune' &&
+    document.querySelector('#degree')?.textContent==='Bachelor of Technology');
+  await page.getByText('Fill done · Review needed',{exact:true}).waitFor();
+  assert.equal(await page.locator('#prior').inputValue(),'');
+  assert.equal(await page.locator('#conflict').inputValue(),'');
+  assert.equal(await page.evaluate(()=>window.advances),1);
+  await page.getByRole('button',{name:'Go to first field'}).click();
+  await page.getByText('Choose the answer for this employer.',{exact:false}).waitFor();
+ } finally {
+  await context.close();
+ }
+});
