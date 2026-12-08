@@ -3,6 +3,7 @@
  */
 
 import { draftSettingsKey, generateFieldDrafts } from '../utils/fieldDraftProviders.js';
+import { antigravityDraft, antigravityStatus } from './antigravityDraft.js';
 import { companyCaptureMode, companyCaptureUrl } from '../utils/companyCapture.js';
 import { handleSubmissionMemory } from './submissionStore.js';
 import { ensurePreparationAlarm, preparationAlarm, prepareNextApplication, prepareQueueMenu } from './applicationQueue.js';
@@ -58,10 +59,18 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       .then(() => sendResponse({ success: true }), () => sendResponse({ success: false }));
     return true;
   }
+  if (request.action === 'JF_ANTIGRAVITY_STATUS' && sender.id === chrome.runtime.id && sender.url?.startsWith(chrome.runtime.getURL(''))) {
+    antigravityStatus().then(ready=>sendResponse({ready}),()=>sendResponse({ready:false}));
+    return true;
+  }
   if (request.action === 'JF_DRAFT_FIELDS') {
     if (sender.id !== chrome.runtime.id || !sender.tab?.id || sender.frameId !== 0) return false;
     chrome.storage.local.get(draftSettingsKey)
-      .then(data => generateFieldDrafts(data[draftSettingsKey], request))
+      .then(data => {
+        const settings=data[draftSettingsKey];
+        return request.background && !settings?.background
+          ? {answers:[]} : generateFieldDrafts(settings, request, fetch, antigravityDraft);
+      })
       .then(sendResponse, () => sendResponse({ answers: [], errors: ['AI drafts unavailable'] }));
     return true;
   }

@@ -5,7 +5,7 @@ import { draftSettingsKey } from '../utils/fieldDraftProviders.js';
 import { submissionPreference } from '../utils/submissionMemory.js';
 
 export default function SmartApplyLearning() {
-  const [settings, setSettings] = useState({ enabled: false, primary: 'gemini', gemini: '', groq: '' });
+  const [settings, setSettings] = useState({ enabled: false, antigravity: false, background: false, primary: 'gemini', gemini: '', groq: '' });
   const [learning, setLearning] = useState(true);
   const [message, setMessage] = useState('');
   useEffect(() => {
@@ -18,6 +18,18 @@ export default function SmartApplyLearning() {
     event.preventDefault();
     await chrome.storage.local.set({ [draftSettingsKey]: settings, [submissionPreference]: learning });
     setMessage('Saved locally.');
+  }
+  async function connectAntigravity() {
+    try {
+      const granted=await chrome.permissions.request({permissions:['nativeMessaging']});
+      if (!granted) { setMessage('Brave did not grant desktop drafting access.'); return; }
+      const status=await chrome.runtime.sendMessage({action:'JF_ANTIGRAVITY_STATUS'});
+      if (!status?.ready) { setMessage('Desktop helper not found. Check the JobFinder Windows companion setup.'); return; }
+      const data=await chrome.storage.local.get(draftSettingsKey);
+      await chrome.storage.local.set({[draftSettingsKey]:{...data[draftSettingsKey],antigravity:true}});
+      setSettings(current=>({...current,antigravity:true}));
+      setMessage('Antigravity connected on this device.');
+    } catch { setMessage('Could not connect to the desktop helper.'); }
   }
   async function forget() {
     try {
@@ -39,6 +51,13 @@ export default function SmartApplyLearning() {
       </select></label>
       <label className="block space-y-1">Gemini API key <input className="smart-input" type="password" autoComplete="off" value={settings.gemini} onChange={e => setSettings({ ...settings, gemini: e.target.value })} /></label>
       <label className="block space-y-1">Groq API key <input className="smart-input" type="password" autoComplete="off" value={settings.groq} onChange={e => setSettings({ ...settings, groq: e.target.value })} /></label>
+      <div className="space-y-2 border-t border-zinc-800 pt-3">
+        {settings.antigravity
+          ? <label className="flex gap-2"><input type="checkbox" checked={settings.antigravity} onChange={e=>setSettings({...settings,antigravity:e.target.checked})} /> Use Antigravity as desktop fallback</label>
+          : <button type="button" className="smart-button" onClick={connectAntigravity}>Connect Antigravity Desktop</button>}
+        <p className="smart-muted">Antigravity receives eligible questions and selected resume facts through its signed-in desktop account.</p>
+        <label className="flex gap-2"><input type="checkbox" checked={settings.background} onChange={e=>setSettings({...settings,background:e.target.checked})} /> Use configured AI while preparing queued forms</label>
+      </div>
       <button type="submit" className="smart-button">Save AI and learning settings</button>
       {message && <p role="status">{message}</p>}
     </form>

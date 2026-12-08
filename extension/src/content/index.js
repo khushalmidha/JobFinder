@@ -113,7 +113,9 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
         if (start) {
           session.profileVersion = data.candidateProfileVersion;
           let report = await session.fillStep(data.profile, showProgress);
-          if (!preparation && preferences[draftSettingsKey]?.enabled && !stopRequested && location.href === url) {
+          const draftSettings=preferences[draftSettingsKey];
+          if ((draftSettings?.enabled || draftSettings?.antigravity) && (!preparation || draftSettings.background) &&
+              !stopRequested && location.href === url) {
             const targets = session.rows.filter(row => row.action === 'needs_review' &&
               ['WRITTEN_ANSWER', 'UNKNOWN_REQUIRED', 'UNMATCHED_OPTIONAL'].includes(row.decision.type))
               .flatMap(row => {
@@ -125,7 +127,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
               notice.feedback('Drafting remaining professional questions…');
               let result;
               try {
-                result = await chrome.runtime.sendMessage({ action: 'JF_DRAFT_FIELDS', questions: targets.map(target => target.question), facts });
+                result = await chrome.runtime.sendMessage({ action: 'JF_DRAFT_FIELDS', background: preparation, questions: targets.map(target => target.question), facts });
               } catch { result = { errors: ['AI drafts unavailable'] }; }
               if (stopRequested || location.href !== url) return session.report();
               for (const draft of result?.answers || []) {
@@ -138,6 +140,7 @@ if (window.__JOBFINDER_INJECTED__ !== version) {
               }
               const message = result?.errors?.join(' · ');
               report.aiStatus = session.generated.size ? 'AI drafts inserted for review.' : message || 'AI found no grounded drafts.';
+              if (session.generated.size && message && report.needsReviewCount) report.aiStatus += ' ' + message;
             }
           }
           if (data.defaultResume && !stopRequested && location.href === url) {

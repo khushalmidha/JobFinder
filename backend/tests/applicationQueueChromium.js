@@ -33,6 +33,11 @@ test('alarm prepares a queued page in the background without a click and retains
    const url=route.request().url();
    if(url===formUrl){served++;return route.fulfill({contentType:'text/html',body:`<!doctype html><title>Fixture application</title><form action="/fixture-submit">
     <label>First name <input id="first"></label><label>Verification code <input id="otp" required autocomplete="one-time-code"></label>
+    <label>What are you looking for in your next role? What would you like to avoid? (Might include aspects like technologies
+       you want to work with, industries you’re interested in, team dynamics, software development practices.) <textarea id="next-role" required></textarea></label>
+    <label>Optionally, describe a project that you worked on that you are proud of. It's best if you can describe it from start to
+       finish including the motivation and technical details. If you are describing a team effort, please be specific about
+       your personal contribution. <textarea id="proud-project"></textarea></label>
     <label>Resume <input id="resume" type="file" accept=".pdf"></label><button type="submit">Submit application</button></form>`});}
    if(url.endsWith('/fixture-submit'))submits++;
    return url.startsWith(origin)||url.startsWith('chrome-extension:')?route.continue():route.abort();
@@ -40,7 +45,9 @@ test('alarm prepares a queued page in the background without a click and retains
   const worker=context.serviceWorkers()[0]||await context.waitForEvent('serviceworker');
   await worker.evaluate(async ({backendUrl,token})=>chrome.storage.local.set({
    backendUrl,token,candidateProfileReviewed:true,candidateProfileVersion:1,
-   candidateProfile:{firstName:'Synthetic',email:'fixture@example.org'},
+   candidateProfile:{firstName:'Synthetic',email:'fixture@example.org',
+    preferences:{roles:['6-month internship','entry-level SDE'],tracks:['software engineering','AI/ML']},
+    projects:[{name:'Fixture Ranker',one_line:'A ranking system for a test news feed.',contribution:'building the test ranking pipeline'}]},
    smartApplyDraftProviders:{enabled:true,gemini:'unused-key'}
   }),{backendUrl:origin,token});
   await worker.evaluate(()=>{
@@ -70,6 +77,8 @@ test('alarm prepares a queued page in the background without a click and retains
   assert.equal(form.url(),formUrl,JSON.stringify(results));
   assert.equal(results[0]?.reason,'review_fields',JSON.stringify({results,served,title:await form.title(),inputs:await form.locator('input').count()}));
   assert.equal(await form.locator('#first').inputValue(),'Synthetic');
+  assert.match(await form.locator('#next-role').inputValue(),/6-month internship or entry-level SDE/);
+  assert.match(await form.locator('#proud-project').inputValue(),/Fixture Ranker.*building the test ranking pipeline/);
   assert.equal(await form.locator('#otp').inputValue(),'');
   assert.equal(await form.locator('#resume').evaluate(el=>el.files.length),0);
   assert.equal(submits,0);
