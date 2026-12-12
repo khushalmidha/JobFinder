@@ -128,3 +128,19 @@ test('the official Amazon jobs hostname can source an address on the mapped empl
  assert.deepEqual(research.emails.map(row=>row.email),['campus@amazon.com']);
  assert.equal(research.emails[0].sourceUrl,posting);
 });
+
+test('official www recruiting page is checked when the apex robots endpoint is down',async()=>{
+  const {fetchCompanyEmails}=require('../services/publicEmailDiscovery');
+  const chosen='https://www.acme.com/join-our-team';
+  const requested=[];
+  const fetchPage=async url=>{
+    requested.push(url);
+    if(url==='https://acme.com/robots.txt')return {status:503,contentType:'text/plain',text:''};
+    if(url==='https://www.acme.com/robots.txt')return {status:200,contentType:'text/plain',text:'User-agent: *\nDisallow: /\nAllow: /join-our-team'};
+    assert.equal(url,chosen);
+    return {status:200,contentType:'text/html',text:'<p>To apply, email careers@acme.com</p>'};
+  };
+  const result=await fetchCompanyEmails('acme.com',{preferredUrl:chosen,fetchPage,maxRequests:3});
+  assert.deepEqual(requested,['https://acme.com/robots.txt','https://www.acme.com/robots.txt',chosen]);
+  assert.deepEqual(result.emails.map(row=>row.email),['careers@acme.com']);
+});
