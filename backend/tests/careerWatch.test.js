@@ -534,3 +534,57 @@ test('partial Greenhouse scans persist their detail cursor and respect source Re
  assert.equal(await Job.countDocuments({userId:owner}),3);
  assert.equal((await Task.findById(task._id)).lastScanStatus,'ok');
 });
+
+test('Cisco India public listing reads only trusted external roles and skips resource links',async()=>{
+ const url='https://careers.cisco.com/global/en/india';
+ const workday='https://cisco.wd5.myworkdayjobs.com/Cisco_Careers/job/Bengaluru/Software-Engineer_R123';
+ const job={siteType:'external',applyUrl:workday+'/apply?from=careers',title:'Software Engineer',multi_location:['Bengaluru, India'],descriptionTeaser:'Help build networking software.'};
+ const paths=[];
+ const result=await service.collectCompanyJobs({careersUrl:url,region:'India'},{fetchPage:async path=>{
+  paths.push(path);
+  if(path.endsWith('/robots.txt'))return {status:200,contentType:'text/plain',text:'User-agent: *\nAllow: /'};
+  return {status:200,contentType:'text/html',text:'<link href="/career-theme.css"><!-- <a href="/jobs/fake">Ignore</a> -->'+
+   '<script>phApp.ddo = '+JSON.stringify({eagerLoadRefineSearch:{data:{jobs:[job,{...job,siteType:'internal'},{...job,applyUrl:'https://untrusted.example/apply'}]}}})+'; phApp.experimentData={};</script>'};
+ }});
+ assert.equal(result.status,'ok');
+ assert.deepEqual(paths,['https://careers.cisco.com/robots.txt',url]);
+ assert.equal(result.jobs.length,1);
+ assert.equal(result.jobs[0].url,workday);
+ assert.equal(result.jobs[0].applyUrl,workday+'/apply');
+ assert.equal(result.jobs[0].profileMatch,false);
+});
+
+test('Amazon migration follows only the same requisition and leaves a JS-only page open for review',async()=>{
+ const legacy='https://www.amazon.jobs/en/jobs/10541345/intern';
+ const migrated='https://atoz.amazon/en-us/jobs/job/10541345';
+ const paths=[];
+ const fetchPage=async url=>{
+  paths.push(url);
+  if(url.endsWith('/robots.txt'))return {status:200,contentType:'text/plain',text:'User-agent: *\nAllow: /\nDisallow: /apis/'};
+  if(url===legacy)return {status:301,location:migrated+'#origurl=fixture'};
+  return {status:200,contentType:'text/html',text:'<script src="/assets/app.js"></script><a href="/apis/jobs">Unexpected</a>'};
+ };
+ const result=await service.collectCompanyJobs({careersUrl:legacy},{fetchPage});
+ assert.equal(result.status,'requires_rendered_page');
+ assert.deepEqual(result.closedPostingUrls,[]);
+ assert.deepEqual(paths,['https://www.amazon.jobs/robots.txt',legacy,'https://atoz.amazon/robots.txt',migrated]);
+ const wrong=await service.collectCompanyJobs({careersUrl:legacy},{fetchPage:url=>url===legacy?{status:301,location:migrated.replace('10541345','999')}:fetchPage(url)});
+ assert.equal(wrong.status,'restricted_or_error');
+ assert.deepEqual(wrong.closedPostingUrls,[]);
+});
+
+test('reviewed portal repair is owner scoped and survives company re-enqueue',async()=>{
+ const {refreshReviewedCareerSources}=require('../services/reviewedCareerSources');
+ const company=await Company.create({name:'Cisco',domain:'cisco.com',careersUrl:'https://jobs.cisco.com/',isIndia:true});
+ await service.enqueueWatchCompanies(owner,{companyIds:[company._id]});
+ await service.enqueueWatchCompanies(other,{companyIds:[company._id]});
+ const [preview]=await refreshReviewedCareerSources(owner);
+ assert.equal(preview.candidates,1);
+ assert.equal(preview.updated,0);
+ const [applied]=await refreshReviewedCareerSources(owner,{dryRun:false});
+ assert.equal(applied.updated,1);
+ assert.deepEqual(await refreshReviewedCareerSources(owner,{dryRun:false}),[]);
+ assert.equal((await service.enqueueWatchCompanies(owner,{companyIds:[company._id]})).updated,0);
+ assert.equal((await Task.findOne({userId:owner})).careersUrl,'https://careers.cisco.com/global/en/india');
+ assert.equal((await Task.findOne({userId:other})).careersUrl,'https://jobs.cisco.com/');
+});

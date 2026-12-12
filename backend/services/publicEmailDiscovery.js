@@ -107,7 +107,7 @@ function linkedPages(html,base,domain,{fallback=false}={}){
   const links=[];
   for(const match of String(html||'').matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)){
     try{const target=new URL(match[1],base);if(target.protocol!=='https:'||!isEmployerPage(target.hostname,domain)||target.port||target.username||target.password||target.search)continue;
-      target.hash='';if((fallback?/career|jobs?|contact|vacanc|work.with.us|join.us/i:/career|jobs?|contact|talent|recruit|hiring|vacanc|team|people|about|engineering/i).test(target.pathname+' '+match[2]))links.push(target.href);
+      target.hash='';if((fallback?/career|jobs?|contact|vacanc|work.with.us|join.(?:our.team|us)/i:/career|jobs?|contact|talent|recruit|hiring|vacanc|team|people|about|engineering|work.with.us|join.(?:our.team|us)/i).test(target.pathname+' '+match[2]))links.push(target.href);
     }catch{}
   }
   const priority=value=>/career|jobs?|vacanc/i.test(new URL(value).host+new URL(value).pathname)?0:/recruit|talent|hiring|team/i.test(new URL(value).pathname)?1:2;
@@ -168,9 +168,9 @@ async function fetchCompanyEmails(domain,{timeout=5000,fetchPage=fetchPublicPage
     }
   }
   const robots=await permission(domain),limited=robots===null,queue=[`https://${domain}/`];let linkedFallback=false,pagesRead=0;
-  if(preferred && robots!==null){
+  if(preferred){
     const hint=new URL(preferred);
-    if(hint.hostname===domain || await permission(hint.hostname)!==null)queue.unshift(preferred);
+    if((hint.hostname===domain?robots:await permission(hint.hostname))!==null)queue.unshift(preferred);
   }
   if(queue.length===1&&robots!==null&&!robotsAllows(robots,'/'))return {emails:[],reason:'Robots disallows discovery',pagesRead:0,requestsUsed};
   while(queue.length&&requestsUsed<maxRequests){
@@ -194,7 +194,7 @@ async function fetchCompanyEmails(domain,{timeout=5000,fetchPage=fetchPublicPage
           } catch (error) { errors.push(error.message); }
         }
         const links=linkedPages(response.text,response.url,domain,{fallback:limited});
-        if(limited){if(visited.size===1&&!linkedFallback&&links.length){queue.push(links.includes(preferred)?preferred:links[0]);linkedFallback=true;}}
+        if(limited){if(address===`https://${domain}/`&&!linkedFallback&&links.length){queue.push(links.includes(preferred)?preferred:links[0]);linkedFallback=true;}}
         else queue.push(...links);
       }else if(!limited&&/xml|text/.test(response.contentType)&&/sitemap/.test(finalUrl.pathname)){
         for(const match of response.text.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)){

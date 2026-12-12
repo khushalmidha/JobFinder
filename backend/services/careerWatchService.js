@@ -1,3 +1,5 @@
+const {readCiscoCareerListings}=require('./ciscoCareerListings');
+const {reviewedContactSource}=require('./reviewedCareerSources');
 const { postingEvidence } = require('./jobPostingEvidence');
 const crypto=require('node:crypto');
 const { Types }=require('mongoose');
@@ -58,7 +60,11 @@ function jobLocation(value,depth=0){
  if(value.address)return jobLocation(value.address,depth+1);
  return [value.addressLocality,value.addressRegion,typeof value.addressCountry==='object'?value.addressCountry.name:value.addressCountry].filter(Boolean).join(', ');
 }
-function links(html,base){return [...String(html).matchAll(/href\s*=\s*["']([^"']+)["']/gi)].map(m=>publicUrl(m[1].replace(/&amp;/g,'&'),base)).filter(Boolean);}
+function links(html,base){
+ const markup=String(html).replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>|<!--[\s\S]*?-->/gi,'');
+ return [...markup.matchAll(/<(?:a|iframe)\b[^>]*?\s(?:href|src)\s*=\s*["']([^"']+)["']/gi)]
+  .map(m=>publicUrl(m[1].replace(/&amp;/g,'&'),base)).filter(link=>link&&!/\.(?:css|scss|js|mjs|json|svg|pdf|png|webp)$/i.test(new URL(link).pathname));
+}
 // These employer pages use the matching Greenhouse board themselves. Start at
 // the provider for these reviewed URLs, including when employer HTML is too large.
 const REVIEWED_GREENHOUSE_PORTALS = new Map([
@@ -93,7 +99,8 @@ function amazonPostingId(value) {
  if(!address)return null;
  const page=new URL(address);
  return ['amazon.jobs','www.amazon.jobs'].includes(page.hostname) ?
-  page.pathname.match(/^\/[a-z-]+\/jobs\/(\d+)(?:\/[^/]+)?\/?$/i)?.[1] : null;
+  page.pathname.match(/^\/[a-z-]+\/jobs\/(\d+)(?:\/[^/]+)?\/?$/i)?.[1] :
+  page.hostname==='atoz.amazon' ? page.pathname.match(/^\/[a-z-]+\/jobs\/job\/(\d+)\/?$/i)?.[1] : null;
 }
 function parseAmazonPosting(html,url) {
  const id=amazonPostingId(url);
@@ -200,6 +207,8 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
  if(task.portalStatus==='needs_portal_mapping')return {jobs:[],requestsUsed:0,errors:['Official careers portal mapping required'],status:'needs_portal_mapping',unsupported:true};
  const initial=publicUrl(task.careersUrl||'https://'+task.domain+'/');if(!initial)return {jobs:[],requestsUsed:0,errors:['Invalid careers URL'],status:'unsupported'};
  const root=new URL(initial).hostname;
+ const amazonId=amazonPostingId(initial);
+ let renderedAmazonPage=false;
  const boardEndpoint = address => atsEndpoint(address,{includeGreenhouseContent:false});
  const raw=async url=>{if(await shouldStop()||requestsUsed>=maxRequests||Date.now()-start>=maxRuntimeSeconds*1000)throw Error('Request/runtime budget or stop reached');requestsUsed++;if(delayMs)await new Promise(r=>setTimeout(r,delayMs));return fetchPage(url,{timeout:Math.min(5000,Math.max(1,maxRuntimeSeconds*1000-(Date.now()-start))),maxBytes:1500000,accept:new URL(url).hostname==='boards-api.greenhouse.io'&&!url.endsWith('/robots.txt')?'application/json':'text/html,text/plain'});};
  const get=async(url,{api=false}={})=>{
@@ -264,8 +273,8 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
   seen.add(item.url);
   try{
    const response=await get(item.url,{api:!!item.type});
-   if([301,302,303,307,308].includes(response.status)){const next=publicUrl(response.location,item.url);const host=next?new URL(next).hostname:'';if(next&&(item.redirects||0)<2&&(host.replace(/^www\./,'')===root.replace(/^www\./,'')||boardEndpoint(next))){queue.unshift({url:next,redirects:(item.redirects||0)+1});}else errors.push('Unsupported redirect target');continue;}
-   if(item.url===initial&&amazonPostingId(initial)&&[404,410].includes(response.status))closedPostingUrls.push(initial);
+   if([301,302,303,307,308].includes(response.status)){const next=publicUrl(response.location,item.url);const host=next?new URL(next).hostname:'';if(next&&(item.redirects||0)<2&&(host.replace(/^www\./,'')===root.replace(/^www\./,'')||boardEndpoint(next)||(host==='atoz.amazon'&&amazonId&&amazonPostingId(next)===amazonId))){queue.unshift({url:next,redirects:(item.redirects||0)+1});}else errors.push('Unsupported redirect target');continue;}
+   if(amazonId&&amazonPostingId(item.url)===amazonId&&[404,410].includes(response.status))closedPostingUrls.push(initial);
    if(response.status!==200){
     errors.push('HTTP '+response.status+' at '+item.url);
     if (response.status === 429) {
@@ -287,7 +296,10 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
     readGreenhouseJob({...item.row,...detail,location:detail.location?.name ? detail.location : item.row.location,absolute_url:item.row.absolute_url},item.url,item.token);
     continue;
    }
-   for(const job of parseJobs(response,item.url,item.type)) recordJob(job);
+   const parsed=parseJobs(response,item.url,item.type);
+   if(!parsed.length&&amazonId&&origin==='https://atoz.amazon'){renderedAmazonPage=true;continue;}
+   for(const job of parsed) recordJob(job);
+   if(!item.type)for(const job of readCiscoCareerListings(response.text,item.url))recordJob({...job,...postingEvidence(job)});
    if(item.type)continue;
    for(const link of links(response.text,item.url)){
     const endpoint=boardEndpoint(link);if(endpoint){queue.push(endpoint);continue;}
@@ -306,7 +318,7 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
  } : null;
  const partial = boards.some(scan=>!scan.complete || scan.details<scan.needed);
  const status = partial?'partial':errors.length?'restricted_or_error':
-  jobs.size || (boardCoverage && boardCoverage.listed) ? 'ok' : boardCoverage ? 'parsed_empty':'no_jobs_or_unsupported';
+  jobs.size || (boardCoverage && boardCoverage.listed) ? 'ok' : boardCoverage ? 'parsed_empty':renderedAmazonPage?'requires_rendered_page':'no_jobs_or_unsupported';
  return {jobs:[...jobs.values()],completeBoards,closedPostingUrls,requestsUsed,errors,status,
   unsupported:status==='no_jobs_or_unsupported',boardCoverage,greenhouseDetailCursors:cursors,retryAt};
 }
@@ -343,13 +355,16 @@ async function enqueueWatchCompanies(userId,{companyIds,includeOutreach=false,dr
   if(source.identityConflict){url=null;identityConflicts++;}
   const identityKey=crypto.createHash('sha256').update(normalize(source.company)+'|'+String(source.careersUrl||'')).digest('hex');
   if(seen.has(identityKey)){skipped++;continue;}seen.add(identityKey);
+  const previous=existingTasks.get(identityKey);
+  const reviewed=previous?.portalReview?.checkedAt&&previous.portalReview.evidenceUrl===previous.careersUrl&&previous.portalStatus==='mapped';
+  if(reviewed)url=previous.careersUrl;
   const portalStatus=url?'mapped':'needs_portal_mapping';if(!url){needsPortalMapping++;url='https://unmapped-'+identityKey.slice(0,16)+'.invalid/';}
   const domain=new URL(url).hostname.toLowerCase().replace(/^www\./,'');
   let employerDomain=portalStatus==='mapped'&&!atsHost(domain)?domain:null;
   if(existing?.domain){const root=officialUrl('https://'+existing.domain+'/');if(root&&!atsHost(new URL(root).hostname))employerDomain=new URL(root).hostname.replace(/^www\./,'');}
   const priority=existing&&require('./salaryEvidenceService').qualifyCompany(existing).qualificationStatus==='qualified'?100:source.outreachPriority===1?30:source.outreachPriority===2?20:source.priority;
   const metadata={company:source.company,domain,employerDomain,careersUrl:url,region:source.region,regionPriority:/^india$/i.test(source.region)?1:0,portalStatus,priority};
-  const previous=existingTasks.get(identityKey);
+  if(reviewed)metadata.employerDomain=previous.employerDomain;
   if(!previous)writes.push({updateOne:{filter:{userId,identityKey},update:{$setOnInsert:{...metadata,userId,identityKey,nextScanAt:new Date(),state:'queued'}},upsert:true}});
   else if(previous.state!=='running'&&!(previous.portalStatus==='mapped'&&portalStatus==='needs_portal_mapping')){
    if(!includeOutreach&&[20,30].includes(previous.priority)&&metadata.priority!==100)metadata.priority=previous.priority;
@@ -463,7 +478,10 @@ async function runCareerWatchOnce({userId,dryRun=true,maxCompanies=1,maxRequests
    for (const board of report.completeBoards) await reconcileGreenhouseBoard(userId,board,clock());
   }
   if(report.closedPostingUrls?.length && await Task.exists(owned())){
-   await Job.updateMany({userId,url:{$in:report.closedPostingUrls},sourceType:'official_amazon',closedAt:null},{$set:{closedAt:clock()}});
+   const requisitions=report.closedPostingUrls.map(url=>requisitionFromUrl(url)?.key).filter(Boolean);
+   await Job.updateMany({userId,sourceType:'official_amazon',closedAt:null,$or:[
+    {url:{$in:report.closedPostingUrls}},{requisitionKey:{$in:requisitions}}
+   ]},{$set:{closedAt:clock()}});
   }
   const finished=clock();
   const completion=await Task.updateOne(owned(),{$set:{
@@ -522,7 +540,7 @@ async function scanDueContacts(config, {
  const employerPage = require('./publishedAtsContacts').isEmployerPage;
  const postingUrl = target && publicUrl(target.url);
  const preferredUrl = postingUrl && employerPage(new URL(postingUrl).hostname,task.employerDomain)
-  ? postingUrl : task.careersUrl;
+  ? postingUrl : reviewedContactSource(task) || task.careersUrl;
  let error='',summary,coverage;
  try {
   const result=await discover({userId:config.userId,domains:[task.employerDomain],
@@ -581,4 +599,4 @@ function initCareerWatchScheduler(){
  }
  return {stop:()=>{clearInterval(timer);if(contactTimer)clearInterval(contactTimer);}};
 }
-module.exports={matchesJuly2027Profile,scanDueContacts,INTERVAL_MS,INDIA_LOCATION,publicUrl,classifyRole,locationRegion,atsEndpoint,parseJobs,collectCompanyJobs,enqueueWatchCompanies,runCareerWatchOnce,initCareerWatchScheduler};
+module.exports={saveCareerJob,matchesJuly2027Profile,scanDueContacts,INTERVAL_MS,INDIA_LOCATION,publicUrl,classifyRole,locationRegion,atsEndpoint,parseJobs,collectCompanyJobs,enqueueWatchCompanies,runCareerWatchOnce,initCareerWatchScheduler};
