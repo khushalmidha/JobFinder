@@ -588,3 +588,30 @@ test('reviewed portal repair is owner scoped and survives company re-enqueue',as
  assert.equal((await Task.findOne({userId:owner})).careersUrl,'https://careers.cisco.com/global/en/india');
  assert.equal((await Task.findOne({userId:other})).careersUrl,'https://jobs.cisco.com/');
 });
+
+test('Google India relative job links use the official HTML base and read batch evidence from details',async()=>{
+ const base='https://www.google.com/about/careers/applications/';
+ const initial=base+'jobs/results/?location=India';
+ const detail=base+'jobs/results/123-software-engineer-new-grad';
+ const requested=[];
+ const fetchPage=async url=>{
+  requested.push(url);
+  if(url.endsWith('/robots.txt'))return {status:200,contentType:'text/plain',text:'User-agent: *\nAllow: /'};
+  if(url===initial)return {status:200,text:'<base href="'+base+'"><a href="jobs/results/999-senior-software-engineer">Senior</a><a href="jobs/results/123-software-engineer-new-grad?location=India">New grad</a>'};
+  assert.equal(url,detail+'?location=India');
+  return {status:200,text:'<h1>Job details</h1><main><h2>Software Engineer, New Grad</h2><span class="r0wTof ">Bengaluru, India</span>'+
+   '<a href="./apply?jobId=fixture&amp;loc=IN" id="apply-action-button">Apply</a>'+
+   '<h3>Minimum qualifications:</h3><ul><li>For the 2027 batch in Computer Science.</li><li>0 years of professional experience.</li></ul>'+
+   '<h3>About the job</h3><p>Build developer products.</p></main>'};
+ };
+ const result=await service.collectCompanyJobs({careersUrl:initial,region:'India'},{fetchPage});
+ assert.deepEqual(requested,['https://www.google.com/robots.txt',initial,detail+'?location=India']);
+ assert.equal(result.status,'ok');
+ assert.equal(result.jobs.length,1);
+ assert.equal(result.jobs[0].url,detail);
+ assert.equal(result.jobs[0].applyUrl,base+'apply?jobId=fixture&loc=IN');
+ assert.equal(result.jobs[0].profileMatch,true);
+ const {readGoogleCareerJob}=require('../services/googleCareerListings');
+ const {text}=await fetchPage(detail+'?location=India');
+ assert.equal(readGoogleCareerJob(text.replace('id="apply-action-button"','id="disabled"'),detail,{clean:String,publicUrl:service.publicUrl}),null);
+});

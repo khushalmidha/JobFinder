@@ -5,7 +5,16 @@ const sources = {
   Cisco:{domain:'cisco.com',legacy:'https://jobs.cisco.com/',careersUrl:'https://careers.cisco.com/global/en/india'},
   QuantInsti:{domain:'quantinsti.com',careersUrl:'https://www.quantinsti.com/careers',contactUrl:'https://www.quantinsti.com/contact-us'},
   'Rebel Foods':{domain:'rebelfoods.com',careersUrl:'https://www.rebelfoods.com/join-our-team',contactUrl:'https://www.rebelfoods.com/join-our-team'},
-  'Capillary Technologies':{domain:'capillarytech.com',careersUrl:'https://www.capillarytech.com/careers/',contactUrl:'https://www.capillarytech.com/contact-us'}
+  'Capillary Technologies':{domain:'capillarytech.com',careersUrl:'https://www.capillarytech.com/careers/',contactUrl:'https://www.capillarytech.com/contact-us'},
+  BharatPe:{domain:'bharatpe.com',careersUrl:'https://tech.bharatpe.com/life-at-bharatpe',contactUrl:'https://tech.bharatpe.com/life-at-bharatpe'},
+  Cadence:{domain:'cadence.com',careersUrl:'https://www.cadence.com/en_US/home/company/life-at-cadence/careers.html'},
+  F5:{domain:'f5.com',careersUrl:'https://www.f5.com/company/careers/locations/hyderabad'},
+  Licious:{domain:'licious.in',careersUrl:'https://www.licious.in/careers'},
+  Marvell:{domain:'marvell.com',careersUrl:'https://www.marvell.com/company/careers.html'},
+  Purplle:{domain:'purplle.com',careersUrl:'https://www.purplle.com/careers',contactUrl:'https://www.purplle.com/careers'},
+  'Wayfair India':{domain:'wayfair.com',careersUrl:'https://www.wayfair.com/careers/jobs'},
+  'Zendesk India':{domain:'zendesk.com',careersUrl:'https://www.zendesk.com/in/company/careers/'},
+  Zoom:{domain:'zoom.us',careersUrl:'https://explore.zoom.us/en/careers/'}
 };
 
 async function refreshReviewedCareerSources(userId,{dryRun=true,now=new Date()}={}) {

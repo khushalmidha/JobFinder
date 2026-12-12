@@ -1,3 +1,4 @@
+const {googleCareerPage,googleJobId,readGoogleCareerJob}=require('./googleCareerListings');
 const {readCiscoCareerListings}=require('./ciscoCareerListings');
 const {reviewedContactSource}=require('./reviewedCareerSources');
 const { postingEvidence } = require('./jobPostingEvidence');
@@ -62,8 +63,11 @@ function jobLocation(value,depth=0){
 }
 function links(html,base){
  const markup=String(html).replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>|<!--[\s\S]*?-->/gi,'');
+ const declaredBase=markup.match(/<base\b[^>]*\shref\s*=\s*["']([^"']+)["']/i)?.[1];
+ const candidate=declaredBase&&publicUrl(declaredBase,base);
+ const resolutionBase=candidate&&new URL(candidate).origin===new URL(base).origin?candidate:base;
  return [...markup.matchAll(/<(?:a|iframe)\b[^>]*?\s(?:href|src)\s*=\s*["']([^"']+)["']/gi)]
-  .map(m=>publicUrl(m[1].replace(/&amp;/g,'&'),base)).filter(link=>link&&!/\.(?:css|scss|js|mjs|json|svg|pdf|png|webp)$/i.test(new URL(link).pathname));
+  .map(m=>publicUrl(m[1].replace(/&amp;/g,'&'),resolutionBase)).filter(link=>link&&!/\.(?:css|scss|js|mjs|json|svg|pdf|png|webp)$/i.test(new URL(link).pathname));
 }
 // These employer pages use the matching Greenhouse board themselves. Start at
 // the provider for these reviewed URLs, including when employer HTML is too large.
@@ -301,6 +305,19 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
    for(const job of parsed) recordJob(job);
    if(!item.type)for(const job of readCiscoCareerListings(response.text,item.url))recordJob({...job,...postingEvidence(job)});
    if(item.type)continue;
+   if(googleCareerPage(item.url)){
+    if(googleJobId(item.url)){
+     const job=readGoogleCareerJob(response.text,item.url,{clean,publicUrl});
+     if(job)recordJob({...job,...postingEvidence(job)});
+    }else{
+     const details=links(response.text,item.url).filter(link=>googleJobId(link));
+     for(const link of details){
+      const title=new URL(link).pathname.split('/').at(-1).replace(/-/g,' ');
+      if(!/\b(?:phd|sales specialist)\b/i.test(title)&&classifyRole(title).eligibility!=='excluded')queue.push({url:link});
+     }
+    }
+    continue;
+   }
    for(const link of links(response.text,item.url)){
     const endpoint=boardEndpoint(link);if(endpoint){queue.push(endpoint);continue;}
     const u=new URL(link);if(u.hostname===root&&/career|jobs?|openings|vacanc|position/i.test(u.pathname)&&!seen.has(link))queue.push({url:link});
