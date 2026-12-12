@@ -615,3 +615,23 @@ test('Google India relative job links use the official HTML base and read batch 
  const {text}=await fetchPage(detail+'?location=India');
  assert.equal(readGoogleCareerJob(text.replace('id="apply-action-button"','id="disabled"'),detail,{clean:String,publicUrl:service.publicUrl}),null);
 });
+
+test('Stripe legacy jobs URL uses the public board and verifies the reviewed July 2027 new-grad requisition',async()=>{
+ const board='https://boards-api.greenhouse.io/v1/boards/stripe/jobs';
+ const role={id:8130876,title:'Software Engineer, New Grad',absolute_url:'https://stripe.com/jobs/search?gh_jid=8130876',location:{name:'Bangalore'}};
+ const content='A degree in computer science, obtained by summer 2027. Previous internships are welcome.';
+ const otherRole={...role,id:123,title:'Software Engineer',absolute_url:'https://stripe.com/jobs/search?gh_jid=123'};
+ const scan=async description=>service.collectCompanyJobs({careersUrl:'https://stripe.com/jobs',region:'India'},{maxRequests:3,fetchPage:async path=>{
+  if(path.endsWith('/robots.txt'))return {status:200,contentType:'text/plain',text:'User-agent: *\nAllow: /'};
+  if(path===board)return {status:200,text:JSON.stringify({jobs:[otherRole,role],meta:{total:2}})};
+  assert.equal(path,board+'/'+role.id);
+  return {status:200,text:JSON.stringify({...role,content:description})};
+ }});
+ const {jobs:[row]}=await scan(content);
+ assert.equal(row.profileMatch,true);
+ assert.equal(row.track,'fte');
+ assert.equal(row.employmentType,'full_time');
+ assert.equal(row.requisitionKey,'greenhouse:stripe:8130876');
+ assert.equal(row.applyUrl,'https://stripe.com/careers/apply/software-engineer-new-grad/8130876');
+ assert.equal((await scan(content.replace('summer 2027','summer 2028'))).jobs[0].profileMatch,false);
+});
