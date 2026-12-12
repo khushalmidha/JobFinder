@@ -65,8 +65,10 @@ jobs:
             if [ -d "$HOME/JobFinder/.git" ]; then cd "$HOME/JobFinder";
             elif [ -d "$HOME/jobfinder/.git" ]; then cd "$HOME/jobfinder";
             else echo 'Existing JobFinder checkout not found'; exit 1; fi
-            test -z "$(git status --porcelain --untracked-files=no)" || { echo 'Tracked host edits detected; reconcile before deployment'; exit 1; }
-            git fetch origin main
-            test "$(git rev-parse origin/main)" = "$DEPLOY_SHA" || { echo 'Newer main exists; dispatch latest deployment'; exit 1; }
-            git checkout --detach "$DEPLOY_SHA"
-            sh ops/deploy-existing.sh
+            flock -w 180 .git/jobfinder-deploy.lock sh -eu -c '
+              test -z "$(git status --porcelain --untracked-files=no)" || { echo "Tracked host edits detected; reconcile before deployment"; exit 1; }
+              git fetch origin main
+              test "$(git rev-parse origin/main)" = "$1" || { echo "Newer main exists; dispatch latest deployment"; exit 1; }
+              git checkout --detach "$1"
+              sh ops/deploy-existing.sh
+            ' sh "$DEPLOY_SHA"

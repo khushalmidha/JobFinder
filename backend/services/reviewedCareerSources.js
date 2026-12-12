@@ -6,7 +6,6 @@ const sources = {
   QuantInsti:{domain:'quantinsti.com',careersUrl:'https://www.quantinsti.com/careers',contactUrl:'https://www.quantinsti.com/contact-us'},
   'Rebel Foods':{domain:'rebelfoods.com',careersUrl:'https://www.rebelfoods.com/join-our-team',contactUrl:'https://www.rebelfoods.com/join-our-team'},
   'Capillary Technologies':{domain:'capillarytech.com',careersUrl:'https://www.capillarytech.com/careers/',contactUrl:'https://www.capillarytech.com/contact-us'},
-  BharatPe:{domain:'bharatpe.com',careersUrl:'https://tech.bharatpe.com/life-at-bharatpe',contactUrl:'https://tech.bharatpe.com/life-at-bharatpe'},
   Cadence:{domain:'cadence.com',careersUrl:'https://www.cadence.com/en_US/home/company/life-at-cadence/careers.html'},
   F5:{domain:'f5.com',careersUrl:'https://www.f5.com/company/careers/locations/hyderabad'},
   Licious:{domain:'licious.in',careersUrl:'https://www.licious.in/careers'},
