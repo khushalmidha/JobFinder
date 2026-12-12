@@ -10,7 +10,7 @@ const {fetchPublicPage,robotsAllows}=require('./safePublicFetch');
 const INTERVAL_MS=5*3600000;
 function clean(value){return String(value||'').replace(/<[^>]*>/g,' ').replace(/&nbsp;|&#160;/g,' ').replace(/&amp;/g,'&').replace(/\s+/g,' ').trim();}
 function publicUrl(value,base){try{const u=new URL(value,base);if(u.protocol!=='https:'||u.username||u.password||(u.port&&u.port!=='443')||/(^|\.)linkedin\.com$/i.test(u.hostname))return null;u.hash='';return u.href;}catch{return null;}}
-function classifyRole(title='',description=''){
+function classifyRole(title='',description='',employmentType){
  const t=clean(title).toLowerCase(),text=clean(title+' '+description).toLowerCase();
  if(!/software|developer|\b(?:sde|swe)\b|backend|front.?end|full.?stack|machine learning|\bai\b|\bml\b|data scientist|data engineer|quant|product manager|\bapm\b|applied scientist/.test(t))return {eligibility:'excluded',eligibilityReason:'Not a target software/AI/ML role',track:'other'};
  if(/\b(senior|sr\.?|staff|principal|director|manager|architect|lead)\b/.test(t))return {eligibility:'excluded',eligibilityReason:'Senior role',track:'fte'};
@@ -23,7 +23,7 @@ function classifyRole(title='',description=''){
  }),bare=bareMatches[0];
  const evidence=[...ranges.map(m=>({years:Number(m[1]),text:m[0]})),...minima.map(m=>({years:Number(m[1]||m[2]),text:m[0]})),...bareMatches.map(m=>({years:Number(m[1]),text:m[0]}))].filter(m=>m.years<=60).sort((a,b)=>b.years-a.years);
  if(evidence.length&&evidence[0].years>=1)return {eligibility:'excluded',eligibilityReason:'Requires at least one year of experience',track:'fte',experienceEvidence:evidence[0].text};
- const intern=/\bintern(?:ship)?\b/.test(text);
+ const intern=/\bintern(?:ship)?\b/.test(t)||employmentType==='internship'||(employmentType!=='full_time'&&/\bintern(?:ship)?\b/.test(text));
  if(intern){
   const six=/(?:\b6|\bsix)\s*[- ]?\s*months?\b/.test(text);
   const conversion=/\b(?:conversion|convert(?:ed)?|ppo|pre.?placement offer)\b/.test(text)&&(/full.?time|\bfte\b|\bppo\b|pre.?placement offer/.test(text))||/\bintern(?:ship)?\b.{0,80}\+.{0,25}(?:\bfte\b|full.?time)/.test(text);
@@ -75,7 +75,9 @@ const REVIEWED_GREENHOUSE_PORTALS = new Map([
  ['druva.com/why-druva/explore/careers', 'druva'],
  ['druva.com/why-druva/explore/careers/jobs', 'druva'],
  ['netskope.com/company/careers', 'netskope'],
- ['netskope.com/company/careers/open-positions', 'netskope']
+ ['netskope.com/company/careers/open-positions', 'netskope'],
+ ['stripe.com/jobs', 'stripe'],
+ ['stripe.com/careers', 'stripe']
 ]);
 function greenhouseBoard(token) {
  return {type:'greenhouse',url:'https://boards-api.greenhouse.io/v1/boards/'+token+'/jobs'};
@@ -232,13 +234,22 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
  const directBoard = reviewedGreenhousePortal(initial) || boardEndpoint(initial);
  const queue = directBoard?.type === 'greenhouse' ? [directBoard] : [{url:initial}];
  const recordJob = job => {
-  const classified={...job,...classifyRole(job.title,job.description)};
+  const classified={...job,...classifyRole(job.title,job.description,job.employmentType)};
   jobs.set(job.requisitionKey || requisitionFromUrl(job.url)?.key || job.url,
    {...classified,profileMatch:matchesJuly2027Profile(classified)});
  };
  const readGreenhouseJob = (row, sourceUrl, token) => {
   const [job] = parseJobs({text:JSON.stringify({jobs:[row]})},sourceUrl,'greenhouse');
-  if (job) recordJob({...job,...(Number.isSafeInteger(row.id)&&row.id>0?{requisitionKey:'greenhouse:'+token+':'+row.id}:{})});
+  if (!job) return;
+  // Stripe's linked application for this requisition explicitly offers a Q3 2027 start after graduation.
+  if(token==='stripe'&&row.id===8130876&&locationRegion(job.location)==='India'&&
+    /\bsoftware engineer, new grad\b/i.test(job.title)&&/\bobtained by summer 2027\b/i.test(job.description)&&job.graduationFit==='unknown'){
+   const official='https://stripe.com/careers/';
+   const role='software-engineer-new-grad/8130876';
+   Object.assign(job,{url:official+'listing/'+role,applyUrl:official+'apply/'+role,employmentType:'full_time',graduationFit:'fits',
+    evidence:{...job.evidence,graduation:'Degree by summer 2027. The official application lists a Julyâ€“September 2027 start after completing the degree.'}});
+  }
+  recordJob({...job,...(Number.isSafeInteger(row.id)&&row.id>0?{requisitionKey:'greenhouse:'+token+':'+row.id}:{})});
  };
  const listGreenhouseJobs = (response, url) => {
   const token = new URL(url).pathname.split('/')[3].toLowerCase();
@@ -266,6 +277,13 @@ async function collectCompanyJobs(task,{fetchPage=fetchPublicPage,maxRequests=12
   const ids = [...candidates.keys()].sort((a,b)=>a-b);
   const next = ids.findIndex(id=>id>Number(cursors[token] || 0));
   const order = next > 0 ? [...ids.slice(next),...ids.slice(0,next)] : ids;
+  if(!cursors[token]){
+   const newGrad=order.findIndex(id=>{
+    const row=candidates.get(id);
+    return locationRegion(row.location?.name)==='India'&&/\b(?:new[ -]grad|university graduate|fresher)\b/i.test(row.title);
+   });
+   if(newGrad>0)order.unshift(...order.splice(newGrad,1));
+  }
   scan.needed=order.length;
   if (!order.length) delete cursors[token];
   queue.push(...order.map(id=>({type:'greenhouse_detail',url:url+'/'+id,token,row:candidates.get(id)})));
@@ -616,4 +634,4 @@ function initCareerWatchScheduler(){
  }
  return {stop:()=>{clearInterval(timer);if(contactTimer)clearInterval(contactTimer);}};
 }
-module.exports={saveCareerJob,matchesJuly2027Profile,scanDueContacts,INTERVAL_MS,INDIA_LOCATION,publicUrl,classifyRole,locationRegion,atsEndpoint,parseJobs,collectCompanyJobs,enqueueWatchCompanies,runCareerWatchOnce,initCareerWatchScheduler};
+module.exports={matchesJuly2027Profile,scanDueContacts,INTERVAL_MS,INDIA_LOCATION,publicUrl,classifyRole,locationRegion,atsEndpoint,parseJobs,collectCompanyJobs,enqueueWatchCompanies,runCareerWatchOnce,initCareerWatchScheduler};
